@@ -202,6 +202,24 @@ class _Grid extends StatelessWidget {
   }
 }
 
+/// A picture with the numbers a question depends on, kept together so that
+/// they are the first thing on a short screen.
+class CountedExhibit extends StatelessWidget {
+  const CountedExhibit({super.key, required this.counts, required this.child});
+  final List<(String, String)> counts;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      child,
+      const SizedBox(height: Space.s),
+      for (final (label, value) in counts) LabelValue(label, value),
+    ],
+  );
+}
+
 /// The dealer's upcard and the learner's hand, with a word about each.
 class HandsView extends StatelessWidget {
   const HandsView({

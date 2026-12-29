@@ -92,7 +92,7 @@ const whyItWorksLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'why_it_works.q1',
-        'Question 1',
+        'What makes it work',
         'Counting works because...',
         [
           'Dealt cards stay out until the shuffle',
@@ -107,7 +107,7 @@ const whyItWorksLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'why_it_works.q2',
-        'Question 2',
+        'Good cards for you',
         'Which cards left in the shoe help you most?',
         ['Tens and aces', '5s and 6s', '7s to 9s'],
         0,
@@ -118,7 +118,7 @@ const whyItWorksLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'why_it_works.q3',
-        'Question 3',
+        'What to remember',
         'What does a counter remember?',
         ['One running number', 'Every card', 'Only the aces'],
         0,
@@ -129,7 +129,7 @@ const whyItWorksLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'why_it_works.q4',
-        'Question 4',
+        'A high count',
         'The count is high. Your next hand is...',
         [
           'Slightly better than usual, but far from certain',
@@ -144,7 +144,7 @@ const whyItWorksLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'why_it_works.q5',
-        'Question 5',
+        'Where to practise',
         'Where may this app be used?',
         [
           'For practice, away from the casino',

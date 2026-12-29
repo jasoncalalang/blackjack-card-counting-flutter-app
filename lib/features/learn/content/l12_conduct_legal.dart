@@ -78,7 +78,7 @@ const conductLegalLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'conduct_legal.q1',
-        'Question 1',
+        'Counting in your head',
         'In the US, counting cards in your head is...',
         ['Legal', 'A crime', 'Legal only with permission'],
         0,
@@ -89,7 +89,7 @@ const conductLegalLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'conduct_legal.q2',
-        'Question 2',
+        'A phone at the table',
         'Using a phone counting app at a Nevada casino table...',
         ['May be a crime', 'Is allowed', 'Is allowed on silent'],
         0,
@@ -100,7 +100,7 @@ const conductLegalLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'conduct_legal.q3',
-        'Question 3',
+        'Being turned away',
         'May a casino refuse your play?',
         ['In many places, yes', 'Never', 'Only if you win'],
         0,
@@ -111,7 +111,7 @@ const conductLegalLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'conduct_legal.q4',
-        'Question 4',
+        'The practice counter',
         'What is the practice counter for?',
         ['A deck of cards at home', 'The casino', 'Both'],
         0,
@@ -122,7 +122,7 @@ const conductLegalLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'conduct_legal.q5',
-        'Question 5',
+        'Asked to leave',
         'You are asked to leave. What do you do?',
         ['Leave politely', 'Refuse', 'Hide your chips and come back'],
         0,

@@ -1,10 +1,11 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 
 const _drill = LaunchTarget.drill(
   'Practise deviations',
-  DrillArgs(DrillId.deviations, level: 1),
+  DrillArgs(DrillId.deviations, level: 1, system: CountingSystem.hiLo),
 );
 
 const deviationsLesson = Lesson(
@@ -126,8 +127,8 @@ const deviationsLesson = Lesson(
       review: 'deviations.fifteen_ten',
     ),
     QuizItem(
-      DecisionStep('deviations.q5', 'Running count +8, 2 decks left', [
-        DecisionCase('Tc 2d', '2s', trueCount: 4),
+      DecisionStep('deviations.q5', 'Divide, then play', [
+        DecisionCase.counted('Tc 2d', '2s', running: 8, decksLeft: 2),
       ], rule: '+8 ÷ 2 = +4. 12 against 2: stand at +3 or higher.'),
       review: 'deviations.twelves',
     ),

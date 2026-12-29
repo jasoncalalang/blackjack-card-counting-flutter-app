@@ -13,6 +13,17 @@ import '../../../support/pump.dart';
 import '../fake_lessons.dart';
 import '../lesson_driver.dart';
 
+Lesson _one(LessonStep step) => Lesson(
+  id: step.id.split('.').first,
+  number: 1,
+  title: 'One step',
+  summary: '',
+  minutes: 1,
+  outcome: '',
+  steps: [step],
+  quiz: const [],
+);
+
 void main() {
   Future<(AppServices, LessonDriver)> open(
     WidgetTester tester, {
@@ -22,6 +33,8 @@ void main() {
     MemoryKeyValueStore? store,
     AppSettings? settings,
     String? at,
+    Size size = const Size(390, 844),
+    double textScale = 1,
   }) async {
     final shown = lesson ?? fakeLesson();
     final memory = store ?? MemoryKeyValueStore();
@@ -35,6 +48,8 @@ void main() {
       LessonPlayer(lesson: shown, next: next, quizOnly: quizOnly),
       store: memory,
       settings: settings,
+      size: size,
+      textScale: textScale,
     );
     await tester.pump();
     return (services, LessonDriver(tester));
@@ -330,6 +345,149 @@ void main() {
     await driver.setRail(1);
     await driver.next();
     expect(find.text('+1 is left.'), findsOneWidget);
+  });
+
+  group('leaving the quiz', () {
+    testWidgets('part-way asks first', (tester) async {
+      final (_, driver) = await open(tester, at: quizStepId);
+      await driver.tapText('Right one');
+      for (final leave in [
+        () => tester.tap(find.byTooltip('Close')),
+        tester.binding.handlePopRoute,
+      ]) {
+        await leave();
+        await tester.pumpAndSettle();
+        expect(find.text('Leave the quiz?'), findsOneWidget);
+        await tester.tap(find.text('Keep going'));
+        await tester.pumpAndSettle();
+        expect(find.text('Quiz, 1 of 5'), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leave quiz'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LessonPlayer), findsNothing);
+    });
+
+    testWidgets('reviewing a missed question goes back to the results', (
+      tester,
+    ) async {
+      final (_, driver) = await open(tester, at: quizStepId);
+      await driver.finish(wrong: {0, 4});
+      for (final leave in [
+        () => tester.tap(find.byTooltip('Close')),
+        tester.binding.handlePopRoute,
+      ]) {
+        await driver.tap(find.text('Review: Three cards').first);
+        expect(driver.step.id, 'one.tags');
+        await leave();
+        await tester.pumpAndSettle();
+        expect(find.text('3 of 5'), findsOneWidget);
+      }
+    });
+  });
+
+  testWidgets('a count needs an answer before Check, even the start value', (
+    tester,
+  ) async {
+    final (_, driver) = await open(
+      tester,
+      lesson: _one(const CountStep('c.a', 'Zero', ['5h Kd'], note: 'Even.')),
+    );
+    while (find.byType(AnswerRail).evaluate().isEmpty) {
+      await driver.next();
+    }
+    expect(driver.primaryLabel, 'Check');
+    expect(driver.canGoOn, isFalse);
+    expect(find.text('?'), findsOneWidget);
+    // The bead waits in the middle, on 0, which is the answer.
+    await tester.tap(find.text('?'));
+    await tester.pump();
+    expect(find.text('?'), findsNothing);
+    expect(driver.canGoOn, isTrue);
+    await driver.next();
+    expect(find.textContaining('Even.'), findsOneWidget);
+    expect(find.text('Not quite'), findsNothing);
+  });
+
+  testWidgets('a lesson shows its rule before the hand, a quiz after it', (
+    tester,
+  ) async {
+    const step = DecisionStep('d.a', 'Pairs', [
+      DecisionCase('8h 8d', '8s'),
+    ], rule: 'Always split aces and 8s.');
+    final (_, driver) = await open(tester, lesson: _one(step));
+    final rule = find.textContaining('Always split aces and 8s.');
+    expect(rule, findsOneWidget);
+    await driver.tapText('Hit');
+    expect(
+      find.textContaining('You have a pair of 8s against an 8.'),
+      findsOneWidget,
+    );
+    await driver.tapText('Split');
+    expect(rule, findsOneWidget);
+
+    final (_, quiz) = await open(
+      tester,
+      lesson: Lesson(
+        id: 'd',
+        number: 1,
+        title: 'Pairs',
+        summary: '',
+        minutes: 1,
+        outcome: '',
+        steps: const [step],
+        quiz: const [QuizItem(step, review: 'd.a')],
+      ),
+      quizOnly: true,
+    );
+    expect(rule, findsNothing);
+    await quiz.tapText('Hit');
+    expect(rule, findsOneWidget);
+  });
+
+  group('small screens', () {
+    // The main button and the answer control are both on screen, before the
+    // first try and again after a wrong one.
+    for (final (size, scale) in const [
+      (Size(844, 390), 1.0),
+      (Size(390, 844), 1.0),
+      (Size(320, 568), 1.0),
+    ]) {
+      testWidgets('${size.width.toInt()}x${size.height.toInt()} keeps the '
+          'answer and Check in view', (tester) async {
+        final (_, driver) = await open(
+          tester,
+          size: size,
+          textScale: scale,
+          lesson: _one(
+            const TrueCountStep(
+              't.a',
+              'Divide by what is left',
+              7,
+              2,
+              totalDecks: 6,
+              note: '4 decks are in the tray, so 2 are left.',
+            ),
+          ),
+        );
+        void inView() {
+          for (final finder in [driver.primary, find.byType(AnswerRail)]) {
+            final box = tester.getRect(finder);
+            expect(box.top, greaterThanOrEqualTo(0));
+            expect(box.bottom, lessThanOrEqualTo(size.height));
+            expect(finder.hitTestable(), findsOneWidget);
+          }
+        }
+
+        inView();
+        expect(find.text('+7').hitTestable(), findsOneWidget);
+        await driver.setRail(1);
+        await driver.next();
+        expect(find.text('Not quite'), findsOneWidget);
+        inView();
+      });
+    }
   });
 
   testWidgets('closing leaves the lesson', (tester) async {

@@ -46,12 +46,15 @@ class LessonDriver {
   bool get canGoOn => tester.widget<FilledButton>(primary).onPressed != null;
 
   Future<void> setRail(int target) async {
-    int value() => tester.widget<AnswerRail>(find.byType(AnswerRail)).value;
-    final label = tester.widget<AnswerRail>(find.byType(AnswerRail)).label;
-    while (value() != target) {
-      await tap(
-        find.byTooltip('$label, one ${value() < target ? 'more' : 'less'}'),
-      );
+    AnswerRail rail() => tester.widget<AnswerRail>(find.byType(AnswerRail));
+    final label = rail().label;
+    Future<void> move(String way) => tap(find.byTooltip('$label, one $way'));
+    if (!rail().answered) {
+      expect(canGoOn, isFalse, reason: 'Check before an answer is set');
+      if (rail().value == target) await move('more');
+    }
+    while (rail().value != target) {
+      await move(rail().value < target ? 'more' : 'less');
     }
   }
 
@@ -111,6 +114,7 @@ class LessonDriver {
         final target = totalDecks - decksInTray + (right ? 0 : 0.5);
         double value() =>
             tester.widget<DeckStepper>(find.byType(DeckStepper)).decks;
+        expect(canGoOn, isFalse, reason: 'Check before an answer is set');
         while (value() > target) {
           await tap(find.byTooltip('Decks left, half a deck less'));
         }

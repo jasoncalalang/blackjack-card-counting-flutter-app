@@ -87,7 +87,8 @@ NextUp nextUp({
     if (before != null && progress.of(before.id).completed) {
       for (final link in before.links) {
         final drill = link.drill;
-        if (drill == null || !_usable(drill.id, settings.system)) continue;
+        if (drill == null) continue;
+        if (!_usable(drill.id, drill.system ?? settings.system)) continue;
         final level = drillLevels[drill.id]![(drill.level ?? 1) - 1];
         if (status(drill.id, level, drill.system) == SkillStatus.fresh) {
           return NextDrill(drill, after: before);

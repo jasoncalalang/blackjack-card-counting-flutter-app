@@ -128,6 +128,25 @@ void main() {
     expect(suggest(ko), drill(DrillId.cardFlash, 2));
   });
 
+  test('a drill that brings its own system is offered whatever is set', () {
+    const link = DrillArgs(
+      DrillId.trueCount,
+      level: 1,
+      system: CountingSystem.hiLo,
+    );
+    services.progress.recordQuiz('one', correct: 5, passed: true);
+    final next = nextUp(
+      lessons: [
+        fakeLesson(links: const [LaunchTarget.drill('Practise it', link)]),
+        fakeLesson(id: 'two', number: 2),
+      ],
+      progress: services.progress,
+      stats: services.stats,
+      settings: const AppSettings(system: CountingSystem.ko),
+    );
+    expect(next, isA<NextDrill>().having((n) => n.args, 'args', link));
+  });
+
   test('last comes the table, stage by stage', () {
     finishCore();
     for (final id in DrillId.values) {

@@ -23,7 +23,7 @@ class GuidedHandView extends StatefulWidget {
 
 class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
   int _at = 0;
-  late int _value = widget.step.start;
+  int? _value; // null until the learner sets one
 
   List<Beat> get _beats => widget.step.beats;
   Beat get _beat => _beats[_at];
@@ -69,6 +69,7 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
   void _next() {
     setState(() {
       _at++;
+      _value = null;
       nextQuestion();
     });
     // A hand that ends on a deal or a note is finished when it is shown.
@@ -82,7 +83,7 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
       _value == answer,
       right: 'The count is ${signed(answer)}.',
       hint: countHint(
-        given: _value,
+        given: _value!,
         correct: answer,
         cards: cards,
         start: start,
@@ -119,7 +120,7 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
       hint: tc == null
           ? decisionHint(c)
           : 'Work out the true count now, with these cards counted. '
-                'Then compare it with the index for this hand.',
+                '${indexHint(c)}',
       worked: '${count}The play is ${best.label.toLowerCase()}. $reason',
       last: _last,
     );
@@ -170,16 +171,18 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
           AskActionBeat() => const Prose('What do you do?'),
           NoteBeat(:final text) => Prose(text),
         },
-        if (beat is AskCountBeat)
-          countRail(
-            value: _value,
-            start: step.start,
-            onChanged: settled ? null : (v) => setState(() => _value = v),
-          ),
         if (beat is AskCountBeat && showWorked)
           WorkedCount(cards: _sinceLastCheck.$2, start: _sinceLastCheck.$1),
       ],
-      actions: beat is AskActionBeat && !settled
+      question: _at,
+      needsAnswer: beat is AskCountBeat && !settled,
+      actions: beat is AskCountBeat
+          ? countRail(
+              value: _value,
+              start: _sinceLastCheck.$1,
+              onChanged: settled ? null : (v) => setState(() => _value = v),
+            )
+          : beat is AskActionBeat && !settled
           ? ActionPad(
               enabled: legalActions(player),
               showSurrender: GameRules.lesson.lateSurrender,
@@ -193,7 +196,7 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
           : !asking || settled
           ? _next
           : beat is AskCountBeat
-          ? _checkCount
+          ? (_value == null ? null : _checkCount)
           : null,
     );
   }

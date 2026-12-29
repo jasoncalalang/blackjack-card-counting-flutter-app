@@ -1,10 +1,11 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 
 const _drill = LaunchTarget.drill(
   'Practise card values',
-  DrillArgs(DrillId.cardFlash, level: 1),
+  DrillArgs(DrillId.cardFlash, level: 1, system: CountingSystem.hiLo),
 );
 
 const cardValuesLesson = Lesson(
@@ -106,7 +107,7 @@ const cardValuesLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'card_values.q5',
-        'Question 5',
+        'Find the zero',
         'Which hand adds up to zero?',
         ['2♣ and Q♥', '7♥ and K♠', 'A♦ and A♣'],
         0,

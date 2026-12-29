@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:ace_count/core/cards.dart';
 import 'package:ace_count/core/counting.dart';
+import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/glossary.dart';
 import 'package:ace_count/core/hand.dart';
 import 'package:ace_count/core/routes.dart';
@@ -333,6 +334,51 @@ void main() {
       },
     );
 
+    test('titles do not number questions, which come in any order', () {
+      for (final s in _everyStep) {
+        expect(s.title, isNot(matches(r'^Question \d')), reason: s.id);
+      }
+      for (final s in _everyStep.whereType<RevealStep>()) {
+        for (final item in s.items) {
+          // The list numbers itself.
+          expect(item.front, isNot(matches(r'^\d\. ')), reason: s.id);
+        }
+      }
+    });
+
+    test('the count for a deviation is never in the title', () {
+      for (final s in _everyStep.whereType<DecisionStep>()) {
+        expect(s.title, isNot(contains('count')), reason: s.id);
+      }
+    });
+
+    test('hands that need an index come after the index lesson', () {
+      final taught = lessonById('deviations')!.number;
+      for (final l in lessons) {
+        final uses = _allSteps(l).any(
+          (s) =>
+              (s is GuidedHandStep && s.decksLeft != null) ||
+              (s is DecisionStep && s.cases.any((c) => c.trueCount != null)),
+        );
+        if (!uses || l.id == 'deviations') continue;
+        expect(l.number, greaterThan(taught), reason: l.id);
+        expect(l.bestAfter, contains('deviations'), reason: l.id);
+      }
+    });
+
+    test('Hi-Lo lessons practise Hi-Lo whatever system is set', () {
+      for (final l in lessons.where((l) => l.id != 'other_systems')) {
+        for (final target in [
+          ...l.links,
+          for (final s in l.steps.whereType<LaunchStep>()) s.target,
+        ]) {
+          final drill = target.drill;
+          if (drill == null || drill.id == DrillId.basicStrategy) continue;
+          expect(drill.system, CountingSystem.hiLo, reason: l.id);
+        }
+      }
+    });
+
     test('best after names only earlier lessons', () {
       for (final l in lessons) {
         for (final id in l.bestAfter) {
@@ -483,6 +529,74 @@ void main() {
     });
     test('true counts', () {
       expect(derive<TrueCountStep, int>(trueCountAnswer), _trueCounts);
+    });
+    test('dividing by the tray is always a mistake that shows', () {
+      final trays = _everyStep.whereType<TrueCountStep>().where(
+        (s) => s.totalDecks != null,
+      );
+      expect(trays, isNotEmpty);
+      for (final s in trays) {
+        final tray = s.totalDecks! - s.decksLeft;
+        expect(_tc(s.running, tray), isNot(trueCountAnswer(s)), reason: s.id);
+      }
+    });
+    test('the soft and pair tables agree with the chart', () {
+      Set<int> upcards(String text) {
+        if (text == 'Everything') return {for (var u = 2; u <= 11; u++) u};
+        if (text == 'Never') return {};
+        final not = RegExp(r', but not (\d+)').firstMatch(text);
+        final range = RegExp(r'^(\d+)(?: to (\d+)|, (\d+))').firstMatch(text)!;
+        final from = int.parse(range[1]!);
+        final to = int.parse(range[2] ?? range[3]!);
+        return {for (var u = from; u <= to; u++) u}
+          ..remove(int.tryParse(not?[1] ?? ''));
+      }
+
+      List<List<String>> rows(String id) =>
+          (_step<ExplainStep>(id).exhibit! as GridExhibit).rows;
+      for (final [hands, doubles, other] in rows('basic_strategy.soft_table')) {
+        for (final hand in hands.split(' ')) {
+          final total = 11 + int.parse(hand.split(',').last);
+          for (var up = 2; up <= 11; up++) {
+            final want = upcards(doubles).contains(up)
+                ? 'D'
+                : other.startsWith('Stand against')
+                ? ({2, 7, 8}.contains(up) ? 'S' : 'H')
+                : other[0];
+            expect(
+              chartCode(ChartTable.soft, total, up, GameRules.lesson)[0],
+              want,
+              reason: '$hand against $up',
+            );
+          }
+        }
+      }
+      for (final [hands, splits, other] in rows('basic_strategy.pair_table')) {
+        for (final hand in hands.split(' ')) {
+          final card = hand.split(',').first;
+          final value = card == 'A' ? 11 : int.parse(card);
+          for (var up = 2; up <= 11; up++) {
+            final code = chartCode(
+              ChartTable.pair,
+              value,
+              up,
+              GameRules.lesson,
+            );
+            final reason = '$hand against $up: $code';
+            if (upcards(splits).contains(up)) {
+              expect(code[0], 'P', reason: reason);
+            } else if (value == 5) {
+              expect(
+                code,
+                chartCode(ChartTable.hard, 10, up, GameRules.lesson),
+                reason: reason,
+              );
+            } else {
+              expect(code[0], other[0], reason: reason);
+            }
+          }
+        }
+      }
     });
     test('trays', () {
       expect(

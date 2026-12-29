@@ -1,10 +1,11 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 
 const _drill = LaunchTarget.drill(
   'Practise the running count',
-  DrillArgs(DrillId.runningCount, level: 1),
+  DrillArgs(DrillId.runningCount, level: 1, system: CountingSystem.hiLo),
 );
 
 const runningCountLesson = Lesson(
@@ -121,7 +122,7 @@ const runningCountLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'running_count.q4',
-        'Question 4',
+        'Back to 0',
         'When does the running count go back to 0?',
         ['After a shuffle', 'After each hand', 'When you change seat'],
         0,
@@ -132,7 +133,7 @@ const runningCountLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'running_count.q5',
-        'Question 5',
+        'Losing track',
         'You lost track in the middle of the shoe. What is the best thing to do?',
         [
           'Bet the minimum and play basic strategy until the shuffle',

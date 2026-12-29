@@ -1,10 +1,11 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 
 const _drill = LaunchTarget.drill(
   'Practise counting pairs',
-  DrillArgs(DrillId.runningCount, level: 3),
+  DrillArgs(DrillId.runningCount, level: 3, system: CountingSystem.hiLo),
 );
 
 const cancellingLesson = Lesson(

@@ -12,16 +12,58 @@ import 'package:material_ui/material_ui.dart';
 
 /// Rail that always has room for [start] and for the cards that follow.
 Widget countRail({
-  required int value,
+  required int? value,
   required int start,
   required ValueChanged<int>? onChanged,
-}) => AnswerRail(
+}) => LessonRail(
   value: value,
+  start: start,
   min: min(-20, start - 10),
   max: max(20, start + 10),
   label: 'Running count',
   onChanged: onChanged,
 );
+
+/// The rail in lessons. [value] is null until the learner sets one, so that
+/// the starting position is never taken for an answer.
+class LessonRail extends StatelessWidget {
+  const LessonRail({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.onChanged,
+    this.start = 0,
+    this.min = -20,
+    this.max = 20,
+  });
+  final int? value;
+  final int start, min, max;
+  final String label;
+  final ValueChanged<int>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      AnswerRail(
+        value: value ?? start,
+        answered: value != null,
+        min: min,
+        max: max,
+        label: label,
+        onChanged: onChanged,
+      ),
+      if (value == null)
+        ExcludeSemantics(
+          child: Text(
+            'Move the bead to your answer, or tap it for ${signed(start)}.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+    ],
+  );
+}
 
 /// Why [given] is wrong, without giving the answer away.
 String countHint({
@@ -66,20 +108,20 @@ class _CountViewState extends State<CountView> with TwoTries {
       : [
           for (final card in _all) [card],
         ];
-  late int _value = widget.step.start;
+  int? _value;
   int _dealt = 1;
 
   bool get _asking => widget.step.together || _dealt > _deals.length;
 
   void _check() {
     final step = widget.step;
-    final answer = countAnswer(step);
+    final answer = countAnswer(step), given = _value!;
     final spoken = 'The count is ${signed(answer)}.';
     grade(
-      _value == answer,
+      given == answer,
       right: [spoken, if (step.note.isNotEmpty) step.note].join(' '),
       hint: countHint(
-        given: _value,
+        given: given,
         correct: answer,
         cards: _all,
         start: step.start,
@@ -140,24 +182,29 @@ class _CountViewState extends State<CountView> with TwoTries {
             label: 'Running count',
           ),
         ],
-        if (_asking)
-          countRail(
-            value: _value,
-            start: step.start,
-            onChanged: settled ? null : (v) => setState(() => _value = v),
-          ),
         if (showWorked)
           WorkedCount(cards: _all, start: step.start, system: step.system),
         if (_asking && !together && !settled && !StepHost.of(context).quiz)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
-              onPressed: () => setState(() => _dealt = 1),
+              onPressed: () => setState(() {
+                _dealt = 1;
+                _value = null;
+              }),
               child: const Text('Deal the cards again'),
             ),
           ),
       ],
+      actions: _asking
+          ? countRail(
+              value: _value,
+              start: step.start,
+              onChanged: settled ? null : (v) => setState(() => _value = v),
+            )
+          : null,
       feedback: _asking ? feedbackPanel() : null,
+      needsAnswer: _asking && !settled,
       primaryLabel: _asking
           ? 'Check'
           : _dealt < _deals.length
@@ -166,7 +213,7 @@ class _CountViewState extends State<CountView> with TwoTries {
       onPrimary: settled
           ? null
           : _asking
-          ? _check
+          ? (_value == null ? null : _check)
           : () => setState(() => _dealt++),
     );
   }
@@ -255,8 +302,7 @@ class CancelView extends StatefulWidget {
 class _CancelViewState extends State<CancelView> with TwoTries {
   late final List<PlayingCard> _cards = PlayingCard.parseAll(widget.step.cards);
   final Set<int> _gone = {};
-  int? _picked;
-  int _value = 0;
+  int? _picked, _value;
   String _tip = 'Tap one low card and one high card to cancel them.';
 
   int _tag(int i) => CountingSystem.hiLo.tag(_cards[i].rank);
@@ -348,15 +394,17 @@ class _CancelViewState extends State<CancelView> with TwoTries {
           _paired ? 'No more pairs. What do the cards left add up to?' : _tip,
         ),
       ),
-      if (_paired)
-        countRail(
-          value: _value,
-          start: 0,
-          onChanged: settled ? null : (v) => setState(() => _value = v),
-        ),
     ],
+    actions: _paired
+        ? countRail(
+            value: _value,
+            start: 0,
+            onChanged: settled ? null : (v) => setState(() => _value = v),
+          )
+        : null,
+    needsAnswer: !settled,
     feedback: feedbackPanel(),
     primaryLabel: 'Check',
-    onPrimary: _paired && !settled ? _check : null,
+    onPrimary: _value != null && !settled ? _check : null,
   );
 }

@@ -63,6 +63,8 @@ class StepFrame extends StatelessWidget {
     required this.done,
     this.primaryLabel,
     this.onPrimary,
+    this.needsAnswer = false,
+    this.question,
   });
 
   final String title;
@@ -71,6 +73,12 @@ class StepFrame extends StatelessWidget {
   final bool done;
   final String? primaryLabel;
   final VoidCallback? onPrimary;
+
+  /// The main button is the check, waiting for an answer to be set.
+  final bool needsAnswer;
+
+  /// Which of several questions in this step is on screen.
+  final Object? question;
 
   @override
   Widget build(BuildContext context) {
@@ -87,7 +95,9 @@ class StepFrame extends StatelessWidget {
     final primary = FilledButton(
       onPressed: onPrimary ?? (done ? host.onNext : null),
       child: Text(
-        onPrimary != null ? primaryLabel ?? host.nextLabel : host.nextLabel,
+        onPrimary != null || needsAnswer
+            ? primaryLabel ?? host.nextLabel
+            : host.nextLabel,
         textAlign: TextAlign.center,
       ),
     );
@@ -96,6 +106,7 @@ class StepFrame extends StatelessWidget {
       onClose: host.onClose,
       progressText: host.progressText,
       progress: host.progress,
+      question: question,
       exhibit: exhibit == null
           ? null
           : Padding(
@@ -124,6 +135,12 @@ class StepFrame extends StatelessWidget {
               const SizedBox(height: Space.l),
               child,
             ],
+            // Under the question, so it never covers what is needed to answer
+            // again.
+            if (feedback case final feedback?) ...[
+              const SizedBox(height: Space.l),
+              Reveal(key: feedback.key, child: feedback),
+            ],
             if (host.onTakeQuiz case final takeQuiz?) ...[
               const SizedBox(height: Space.l),
               Align(
@@ -143,10 +160,6 @@ class StepFrame extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (feedback case final feedback?) ...[
-              feedback,
-              const SizedBox(height: Space.m),
-            ],
             if (actions case final actions?) ...[
               actions,
               const SizedBox(height: Space.m),

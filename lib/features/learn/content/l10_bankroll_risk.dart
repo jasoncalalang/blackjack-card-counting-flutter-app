@@ -85,7 +85,7 @@ const bankrollRiskLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'bankroll_risk.q1',
-        'Question 1',
+        'A losing weekend',
         'A skilled counter loses over a weekend. What is the most likely reason?',
         ['Ordinary bad luck', 'The count is broken', 'The casino cheated'],
         0,
@@ -96,7 +96,7 @@ const bankrollRiskLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'bankroll_risk.q2',
-        'Question 2',
+        'The size of the edge',
         'What is a realistic edge for a skilled counter?',
         ['About 0.5% to 1.5%', 'About 10%', 'About 50%'],
         0,
@@ -108,7 +108,7 @@ const bankrollRiskLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'bankroll_risk.q3',
-        'Question 3',
+        'A small bankroll',
         'The fewer bets in your bankroll, the...',
         [
           'Higher the risk of losing it all',
@@ -123,7 +123,7 @@ const bankrollRiskLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'bankroll_risk.q4',
-        'Question 4',
+        'Betting when you are down',
         'You are down. What should the next bet follow?',
         ['The true count', 'Your losses', 'Your mood'],
         0,
@@ -134,7 +134,7 @@ const bankrollRiskLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'bankroll_risk.q5',
-        'Question 5',
+        'Money to play with',
         'Money for playing should be...',
         [
           'Money you can afford to lose',

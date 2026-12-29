@@ -215,15 +215,28 @@ class TrueCountStep extends LessonStep {
 }
 
 class DecisionCase {
-  const DecisionCase(this.hand, this.up, {this.trueCount});
+  const DecisionCase(this.hand, this.up, {this._trueCount})
+    : running = null,
+      decksLeft = null;
+
+  /// The learner works out the true count.
+  const DecisionCase.counted(
+    this.hand,
+    this.up, {
+    required int this.running,
+    required double this.decksLeft,
+  }) : _trueCount = null;
   final String hand, up;
-  final int? trueCount;
+  final int? _trueCount, running;
+  final double? decksLeft;
+  int? get trueCount =>
+      running == null ? _trueCount : _lessonTrueCount(running!, decksLeft!);
 }
 
 class DecisionStep extends LessonStep {
   const DecisionStep(super.id, super.title, this.cases, {this.rule = ''});
   final List<DecisionCase> cases;
-  final String rule; // shown after the last case
+  final String rule; // before the hands in a lesson, after them in a quiz
 }
 
 class InsuranceStep extends LessonStep {
@@ -379,15 +392,16 @@ TagStep _resolveTag(GeneratedTagStep step, Random random) {
 String _code(PlayingCard card) =>
     '${card.rank == Rank.ten ? 'T' : card.rank.label}${card.suit.name[0]}';
 
+int _lessonTrueCount(int running, double decksLeft) =>
+    trueCount(running: running, cardsRemaining: cardsFromDecks(decksLeft));
+
 /// Derived answers, all under GameRules.lesson and floor rounding.
 int countAnswer(CountStep step) =>
     [for (final group in step.groups) ...PlayingCard.parseAll(group)]
         .fold(step.start, (sum, card) => sum + step.system.tag(card.rank));
 
-int trueCountAnswer(TrueCountStep step) => trueCount(
-  running: step.running,
-  cardsRemaining: cardsFromDecks(step.decksLeft),
-);
+int trueCountAnswer(TrueCountStep step) =>
+    _lessonTrueCount(step.running, step.decksLeft);
 
 PlayerAction decisionAnswer(DecisionCase c) {
   final hand = BlackjackHand(PlayingCard.parseAll(c.hand));
@@ -412,10 +426,5 @@ bool insuranceAnswer(int trueCount) =>
 int betAnswer(BetStep step) => adviseBet(
   system: CountingSystem.hiLo,
   rules: GameRules.lesson,
-  trueCount:
-      step.trueCount ??
-      trueCount(
-        running: step.running!,
-        cardsRemaining: cardsFromDecks(step.decksLeft!),
-      ),
+  trueCount: step.trueCount ?? _lessonTrueCount(step.running!, step.decksLeft!),
 ).units;

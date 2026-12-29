@@ -31,15 +31,15 @@ const basicStrategyLesson = Lesson(
       'Ask these for every hand. Where surrender is offered, ask that first.',
       [
         RevealItem(
-          front: '1. Can I split?',
+          front: 'Can I split?',
           back: 'Only with two cards of equal value.',
         ),
         RevealItem(
-          front: '2. Should I double?',
+          front: 'Should I double?',
           back: 'Mostly with 9, 10, 11 and some soft hands.',
         ),
         RevealItem(
-          front: '3. Hit or stand?',
+          front: 'Hit or stand?',
           back: 'It depends on your total and the dealer\'s card.',
         ),
       ],
@@ -87,11 +87,49 @@ const basicStrategyLesson = Lesson(
       ],
       rule: '11: double against 2 to 10. 10: double against 2 to 9. 9: double against 3 to 6.',
     ),
-    DecisionStep('basic_strategy.soft', 'Soft hands', [
-      DecisionCase('Ah 7c', '9s'),
-      DecisionCase('Ah 7c', '5h'),
-      DecisionCase('Ad 6s', '7d'),
-    ], rule: 'Never stand on soft 17. You cannot bust it with one card.'),
+    ExplainStep(
+      'basic_strategy.soft_table',
+      'Soft hands at a glance',
+      'One card cannot bust a soft hand, so you can be bolder. Double while the dealer is weak. The more your hand is worth, the more often you double.',
+      exhibit: GridExhibit(
+        ['Your hand', 'Double against', 'Otherwise'],
+        [
+          ['A,2 A,3', '5, 6', 'Hit'],
+          ['A,4 A,5', '4 to 6', 'Hit'],
+          ['A,6', '3 to 6', 'Hit'],
+          ['A,7', '3 to 6', 'Stand against 2, 7, 8. Hit against 9, 10, A'],
+          ['A,8 A,9', 'Never', 'Stand'],
+        ],
+      ),
+      terms: ['soft_hand'],
+    ),
+    DecisionStep(
+      'basic_strategy.soft',
+      'Soft hands',
+      [
+        DecisionCase('Ah 7c', '9s'),
+        DecisionCase('Ah 7c', '5h'),
+        DecisionCase('Ad 6s', '7d'),
+      ],
+      rule: 'Soft 17 or less: never stand. Soft 18: double against 3 to 6, stand against 2, 7 and 8, otherwise hit.',
+    ),
+    ExplainStep(
+      'basic_strategy.pair_table',
+      'Pairs at a glance',
+      'Split to turn one poor hand into two better ones, or to get more money out while the dealer is weak.',
+      exhibit: GridExhibit(
+        ['Your pair', 'Split against', 'Otherwise'],
+        [
+          ['A,A 8,8', 'Everything', 'Always split'],
+          ['2,2 3,3 7,7', '2 to 7', 'Hit'],
+          ['4,4', '5, 6', 'Hit'],
+          ['5,5', 'Never', 'Play it as 10'],
+          ['6,6', '2 to 6', 'Hit'],
+          ['9,9', '2 to 9, but not 7', 'Stand'],
+          ['10,10', 'Never', 'Stand'],
+        ],
+      ),
+    ),
     DecisionStep(
       'basic_strategy.pairs',
       'Pairs',
@@ -100,7 +138,7 @@ const basicStrategyLesson = Lesson(
         DecisionCase('Ts Td', '6c'),
         DecisionCase('5h 5s', '8c'),
       ],
-      rule: 'Always split aces and 8s. Never split 5s or tens. Play a pair of 5s as 10.',
+      rule: 'Always split aces and 8s. Never split 5s or tens, and play a pair of 5s as 10.',
     ),
     ChartStep(
       'basic_strategy.find_cell',
@@ -147,16 +185,16 @@ const basicStrategyLesson = Lesson(
         [DecisionCase('Ac 4h', '3d')],
         rule: 'Soft 15 cannot bust with one card, so hit. Double it only against 4, 5 and 6.',
       ),
-      review: 'basic_strategy.soft',
+      review: 'basic_strategy.soft_table',
     ),
     QuizItem(
       DecisionStep(
         'basic_strategy.q3',
         'What do you do?',
         [DecisionCase('9h 9d', '7s')],
-        rule: 'The dealer is likely to have 17. You already have 18, so stand.',
+        rule: 'Split 9s against 2 to 9, but not 7: the dealer is likely to have 17 and you already have 18.',
       ),
-      review: 'basic_strategy.pairs',
+      review: 'basic_strategy.pair_table',
     ),
     QuizItem(
       DecisionStep('basic_strategy.q4', 'What do you do?', [

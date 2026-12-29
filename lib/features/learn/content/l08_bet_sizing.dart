@@ -109,7 +109,7 @@ const betSizingLesson = Lesson(
     LaunchStep(
       'bet_sizing.go_table',
       'Bet at the practice table',
-      'You keep the count and choose the bets. If you would like to see the whole routine first, do lesson 11 before this.',
+      'You keep the count and choose the bets.',
       _table,
     ),
   ],
@@ -155,7 +155,7 @@ const betSizingLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'bet_sizing.q5',
-        'Question 5',
+        'When to bet more',
         'Raise your bet when...',
         ['The true count rises', 'You are losing', 'You are winning'],
         0,

@@ -6,6 +6,7 @@ import 'package:ace_count/features/learn/player/quiz_results.dart';
 import 'package:ace_count/features/learn/player/step_frame.dart';
 import 'package:ace_count/features/learn/player/step_view.dart';
 import 'package:ace_count/state/app_scope.dart';
+import 'package:ace_count/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Stored instead of a step id while the learner is at the quiz.
@@ -193,8 +194,36 @@ class _LessonPlayerState extends State<LessonPlayer> {
 
   void _close() => Navigator.of(context).maybePop();
 
+  /// A quiz starts again from its first question, so leaving loses answers.
+  bool get _midQuiz => _phase == _Phase.quiz && (_turn > 0 || _answer != null);
+
+  Future<void> _backed() async {
+    if (_phase == _Phase.review) {
+      setState(() => _phase = _Phase.results);
+      return;
+    }
+    final leave = await confirm(
+      context,
+      title: 'Leave the quiz?',
+      message:
+          'Your answers so far are not kept. The quiz starts again next '
+          'time.',
+      yes: 'Leave quiz',
+      no: 'Keep going',
+    );
+    if (leave && mounted) Navigator.of(context).pop();
+  }
+
   @override
-  Widget build(BuildContext context) => switch (_phase) {
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: !_midQuiz && _phase != _Phase.review,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) _backed();
+    },
+    child: _screen(),
+  );
+
+  Widget _screen() => switch (_phase) {
     _Phase.steps => _buildStep(),
     _Phase.quiz => _buildQuiz(),
     _Phase.review => _buildReview(),
@@ -274,7 +303,7 @@ class _LessonPlayerState extends State<LessonPlayer> {
     lessonTable: _lesson.lessonTable,
     nextLabel: 'Back to results',
     onClose: _close,
-    onNext: () => setState(() => _phase = _Phase.results),
+    onNext: _close,
     onAnswered: (_) {},
     child: StepView(_review!, key: ValueKey('review ${_review!.id}')),
   );

@@ -128,7 +128,7 @@ const blackjackBasicsLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'blackjack_basics.q1',
-        'Question 1',
+        'An ace and a 7',
         'What is this hand worth?',
         ['Soft 18', '8 only', 'Hard 18'],
         0,
@@ -140,7 +140,7 @@ const blackjackBasicsLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'blackjack_basics.q2',
-        'Question 2',
+        'One more card',
         'What is this hand worth?',
         ['Hard 16', '26', 'Soft 16'],
         0,
@@ -152,7 +152,7 @@ const blackjackBasicsLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'blackjack_basics.q3',
-        'Question 3',
+        'A blackjack pays',
         'You bet 10 chips and get a blackjack at a 3:2 table. How many chips do you win?',
         ['10', '12', '15', '20'],
         2,
@@ -164,7 +164,7 @@ const blackjackBasicsLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'blackjack_basics.q4',
-        'Question 4',
+        'The dealer\'s turn',
         'The dealer has hard 16. The dealer must...',
         ['Draw', 'Stand', 'Choose'],
         0,
@@ -175,7 +175,7 @@ const blackjackBasicsLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'blackjack_basics.q5',
-        'Question 5',
+        'Who wins?',
         'The dealer finishes with 20. What happens to your hand?',
         ['You win', 'Push', 'You lose'],
         0,

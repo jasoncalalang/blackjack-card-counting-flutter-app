@@ -97,7 +97,7 @@ const otherSystemsLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'other_systems.q2',
-        'Question 2',
+        'Starting a KO count',
         'Where does a KO count start with 2 decks?',
         ['−20', '−8', '−4', '0'],
         2,
@@ -109,7 +109,7 @@ const otherSystemsLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'other_systems.q3',
-        'Question 3',
+        'No dividing',
         'Which system needs no true count?',
         ['KO', 'Hi-Lo', 'Zen'],
         0,

@@ -1,6 +1,8 @@
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/diagnosis.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
+import 'package:ace_count/features/learn/player/count_steps.dart';
+import 'package:ace_count/features/learn/player/exhibits.dart';
 import 'package:ace_count/features/learn/player/step_frame.dart';
 import 'package:ace_count/features/learn/player/two_tries.dart';
 import 'package:ace_count/ui/ui.dart';
@@ -33,7 +35,7 @@ class TrayView extends StatefulWidget {
 }
 
 class _TrayViewState extends State<TrayView> with TwoTries {
-  late double _value = widget.step.totalDecks.toDouble();
+  double? _value; // null until the learner sets one
 
   void _check() {
     final TrayStep(:totalDecks, :decksInTray) = widget.step;
@@ -66,15 +68,16 @@ class _TrayViewState extends State<TrayView> with TwoTries {
         'This is a ${widget.step.totalDecks} deck shoe. '
         'About how many decks are left to deal?',
       ),
-      DeckStepper(
-        decks: _value,
-        max: widget.step.totalDecks.toDouble(),
-        onChanged: settled ? null : (v) => setState(() => _value = v),
-      ),
     ],
+    actions: DeckStepper(
+      decks: _value ?? widget.step.totalDecks.toDouble(),
+      max: widget.step.totalDecks.toDouble(),
+      onChanged: settled ? null : (v) => setState(() => _value = v),
+    ),
     feedback: feedbackPanel(),
     primaryLabel: 'Check',
-    onPrimary: settled ? null : _check,
+    needsAnswer: !settled,
+    onPrimary: settled || _value == null ? null : _check,
   );
 }
 
@@ -87,7 +90,7 @@ class TrueCountView extends StatefulWidget {
 }
 
 class _TrueCountViewState extends State<TrueCountView> with TwoTries {
-  int _value = 0;
+  int? _value; // null until the learner sets one
 
   void _check() {
     final step = widget.step;
@@ -105,7 +108,7 @@ class _TrueCountViewState extends State<TrueCountView> with TwoTries {
       hint: _value == answer
           ? ''
           : diagnoseTrueCount(
-              given: _value,
+              given: _value!,
               running: step.running,
               decksLeft: step.decksLeft,
               totalDecks: step.totalDecks?.toDouble(),
@@ -123,7 +126,13 @@ class _TrueCountViewState extends State<TrueCountView> with TwoTries {
       done: settled,
       exhibit: total == null
           ? null
-          : DeckTray(totalDecks: total, decksInTray: total - step.decksLeft),
+          : CountedExhibit(
+              counts: [('Running count', signed(step.running))],
+              child: DeckTray(
+                totalDecks: total,
+                decksInTray: total - step.decksLeft,
+              ),
+            ),
       body: [
         Prose(
           total == null
@@ -131,23 +140,24 @@ class _TrueCountViewState extends State<TrueCountView> with TwoTries {
               : 'This is a $total deck shoe. Judge the decks left from the '
                     'tray, then work out the true count.',
         ),
-        Column(
-          children: [
-            LabelValue('Running count', signed(step.running)),
-            if (total == null)
+        if (total == null)
+          Column(
+            children: [
+              LabelValue('Running count', signed(step.running)),
               LabelValue('Decks left', formatDecks(step.decksLeft)),
-          ],
-        ),
+            ],
+          ),
         const RoundingNote(),
-        AnswerRail(
-          value: _value,
-          label: 'True count',
-          onChanged: settled ? null : (v) => setState(() => _value = v),
-        ),
       ],
+      actions: LessonRail(
+        value: _value,
+        label: 'True count',
+        onChanged: settled ? null : (v) => setState(() => _value = v),
+      ),
       feedback: feedbackPanel(),
       primaryLabel: 'Check',
-      onPrimary: settled ? null : _check,
+      needsAnswer: !settled,
+      onPrimary: settled || _value == null ? null : _check,
     );
   }
 }

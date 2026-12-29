@@ -170,6 +170,15 @@ class _TagViewState extends State<TagView> with TwoTries {
           'What is this card worth in ${step.system.label}?'
           '${_cards.length > 1 ? ' Card ${_at + 1} of ${_cards.length}.' : ''}',
         ),
+        // Hi-Lo values are taught first. Another system is new here.
+        if (!StepHost.of(context).quiz &&
+            step.system != CountingSystem.hiLo &&
+            step.note.isNotEmpty)
+          Text(
+            step.note,
+            semanticsLabel: spokenText(step.note),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         if (seen > 0 && _cards.length > 1)
           CardStrip(
             cards: _cards.take(seen).toList(),

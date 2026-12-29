@@ -46,7 +46,11 @@ String _labels(String codes) =>
     question: [
       for (final c in cases)
         '${_labels(c.hand)} against ${_labels(c.up)}'
-            '${c.trueCount == null ? '' : ' at ${signed(c.trueCount!)}'}',
+            '${switch ((c.running, c.trueCount)) {
+              (final running?, _) => ' at running ${signed(running)}, ${formatDecks(c.decksLeft!)} decks left',
+              (_, final tc?) => ' at true ${signed(tc)}',
+              _ => '',
+            }}',
     ].join(', '),
     answer: [for (final c in cases) decisionAnswer(c).label].join(', '),
   ),

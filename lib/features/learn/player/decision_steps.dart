@@ -5,6 +5,8 @@ import 'package:ace_count/core/hand.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/advisor.dart';
 import 'package:ace_count/core/strategy/charts.dart';
+import 'package:ace_count/core/strategy/deviations.dart';
+import 'package:ace_count/core/strategy/reasons.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 import 'package:ace_count/features/learn/player/exhibits.dart';
 import 'package:ace_count/features/learn/player/step_frame.dart';
@@ -40,16 +42,44 @@ Set<PlayerAction> legalActions(List<PlayingCard> cards) => cards.length == 2
 }
 
 /// A nudge that does not name the play.
-String decisionHint(DecisionCase c) {
-  final hand = BlackjackHand(PlayingCard.parseAll(c.hand)).describe;
+String decisionHint(DecisionCase c, {bool ruleShown = false}) {
+  final hand = BlackjackHand(PlayingCard.parseAll(c.hand));
   final up = PlayingCard.parse(c.up).rank;
-  final against = up.isAce ? 'an ace' : 'a ${up.value}';
-  return c.trueCount == null
-      ? 'You have $hand against $against. Can you split? '
-            'Should you double? If not, hit or stand?'
-      : 'You have $hand against $against. Compare the true count with the '
-            'index for this hand.';
+  final against = up.isAce
+      ? 'an ace'
+      : '${up.value == 8 ? 'an' : 'a'} ${up.value}';
+  final situation =
+      'You have ${hand.isPair ? 'a ' : ''}${hand.describe} against $against.';
+  if (c.trueCount != null) {
+    return '$situation '
+        '${ruleShown ? 'Compare the true count with the index in the rule.' : indexHint(c)}';
+  }
+  return ruleShown
+      ? '$situation Which part of the rule fits?'
+      : '$situation Can you split? Should you double? If not, hit or stand?';
 }
+
+/// The index for the hand in [c], or a reminder when the count changes nothing.
+String indexHint(DecisionCase c) {
+  final total = BlackjackHand(PlayingCard.parseAll(c.hand)).total;
+  final up = PlayingCard.parse(c.up).rank.value;
+  for (final play in illustrious18Plays) {
+    if (play.pair == null && play.total == total && play.up == up) {
+      return indexRule(play, h17: GameRules.lesson.hitSoft17);
+    }
+  }
+  return 'This hand has no index, so play basic strategy.';
+}
+
+/// A lesson shows its rule before the first hand, so there is something to
+/// apply. A quiz shows it with the answer.
+Widget _rule(BuildContext context, String rule) => AcePanel(
+  child: Text(
+    rule,
+    semanticsLabel: spokenText(rule),
+    style: Theme.of(context).textTheme.bodyMedium,
+  ),
+);
 
 class DecisionView extends StatefulWidget {
   const DecisionView(this.step, {super.key});
@@ -67,13 +97,14 @@ class _DecisionViewState extends State<DecisionView> with TwoTries {
   void _act(PlayerAction action) {
     final c = widget.step.cases[_at];
     final (action: best, :fine, :reason) = judge(c);
-    final rule = _last && widget.step.rule.isNotEmpty
+    final quiz = StepHost.of(context).quiz;
+    final rule = quiz && _last && widget.step.rule.isNotEmpty
         ? ' ${widget.step.rule}'
         : '';
     grade(
       fine.contains(action),
       right: '${action.label}. $reason$rule',
-      hint: decisionHint(c),
+      hint: decisionHint(c, ruleShown: widget.step.rule.isNotEmpty),
       worked: 'The play is ${best.label.toLowerCase()}. $reason$rule',
       last: _last,
     );
@@ -87,16 +118,28 @@ class _DecisionViewState extends State<DecisionView> with TwoTries {
     return StepFrame(
       title: step.title,
       done: settled && _last,
+      question: _at,
       exhibit: Semantics(
         liveRegion: true,
-        child: HandsView(player: hand, dealer: PlayingCard.parseAll(c.up)),
+        child: CountedExhibit(
+          counts: [
+            if (c.running case final running?) ...[
+              ('Running count', signed(running)),
+              ('Decks left', formatDecks(c.decksLeft!)),
+            ] else if (c.trueCount case final tc?)
+              ('True count', signed(tc)),
+          ],
+          child: HandsView(player: hand, dealer: PlayingCard.parseAll(c.up)),
+        ),
       ),
       body: [
         Prose(
           'What do you do?'
           '${step.cases.length > 1 ? ' Hand ${_at + 1} of ${step.cases.length}.' : ''}',
         ),
-        if (c.trueCount case final tc?) LabelValue('True count', signed(tc)),
+        if (c.running != null) const RoundingNote(),
+        if (!StepHost.of(context).quiz && step.rule.isNotEmpty)
+          _rule(context, step.rule),
       ],
       actions: settled
           ? null
@@ -133,7 +176,8 @@ class _InsuranceViewState extends State<InsuranceView> with TwoTries {
   void _answer(bool take) {
     final tc = widget.step.trueCounts[_at];
     final should = insuranceAnswer(tc);
-    final rule = _last && widget.step.rule.isNotEmpty
+    final quiz = StepHost.of(context).quiz;
+    final rule = quiz && _last && widget.step.rule.isNotEmpty
         ? ' ${widget.step.rule}'
         : '';
     final why = should
@@ -144,7 +188,7 @@ class _InsuranceViewState extends State<InsuranceView> with TwoTries {
       right: '$why$rule',
       hint:
           'Insurance is a bet on a ten in the hole. '
-          'Is the shoe rich enough in tens?',
+          'Compare the true count with the index in the rule.',
       worked: '$why$rule',
       last: _last,
     );
@@ -156,27 +200,39 @@ class _InsuranceViewState extends State<InsuranceView> with TwoTries {
     return StepFrame(
       title: step.title,
       done: settled && _last,
-      exhibit: HandsView(
-        player: PlayingCard.parseAll(step.hand),
-        dealer: const [PlayingCard(Rank.ace, Suit.spades)],
-        dealerHidden: 1,
+      question: _at,
+      exhibit: Semantics(
+        liveRegion: true,
+        child: CountedExhibit(
+          counts: [('True count', signed(step.trueCounts[_at]))],
+          child: HandsView(
+            player: PlayingCard.parseAll(step.hand),
+            dealer: const [PlayingCard(Rank.ace, Suit.spades)],
+            dealerHidden: 1,
+          ),
+        ),
       ),
       body: [
         const Prose('The dealer shows an ace. Do you take insurance?'),
-        Semantics(
-          liveRegion: true,
-          child: LabelValue('True count', signed(step.trueCounts[_at])),
-        ),
-        if (!settled)
-          for (final (label, take) in [
-            ('Take insurance', true),
-            ('No insurance', false),
-          ])
-            OutlinedButton(
-              onPressed: () => _answer(take),
-              child: Text(label, textAlign: TextAlign.center),
-            ),
+        if (!StepHost.of(context).quiz && step.rule.isNotEmpty)
+          _rule(context, step.rule),
       ],
+      actions: settled
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.s,
+              children: [
+                for (final (label, take) in [
+                  ('Take insurance', true),
+                  ('No insurance', false),
+                ])
+                  OutlinedButton(
+                    onPressed: () => _answer(take),
+                    child: Text(label, textAlign: TextAlign.center),
+                  ),
+              ],
+            ),
       feedback: feedbackPanel(),
       primaryLabel: 'Next question',
       onPrimary: settled && !_last

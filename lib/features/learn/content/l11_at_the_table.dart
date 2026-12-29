@@ -12,7 +12,7 @@ const atTheTableLesson = Lesson(
   title: 'Putting it together',
   summary: 'Count, bet and play full hands, one step at a time.',
   minutes: 8,
-  bestAfter: ['true_count', 'basic_strategy', 'bet_sizing'],
+  bestAfter: ['true_count', 'basic_strategy', 'bet_sizing', 'deviations'],
   lessonTable: true,
   outcome: 'You can run the whole routine: count, bet, play, count again.',
   links: [
@@ -88,7 +88,7 @@ const atTheTableLesson = Lesson(
         DealBeat('Td', toDealer: true),
         AskCountBeat(),
         NoteBeat(
-          'The running count is now +9. +9 ÷ 2.5 is 3.6, so the true count is +3. Bet with the count before the deal. Play with the count now.',
+          'The running count is now +9. +9 ÷ 2.5 is 3.6, so the true count is +3. Play with the count now, not the one you bet on.\n\nBasic strategy hits 16 against 10. But this hand has an index of 0: at a true count of 0 or higher, the count changes the play to stand.',
         ),
         AskActionBeat(),
         DealBeat('Qh', toDealer: true),
@@ -123,7 +123,7 @@ const atTheTableLesson = Lesson(
       [
         RevealItem(
           front: 'Follow along',
-          back: 'The count stays on screen and the coach helps before you act.',
+          back: 'The count stays on screen. The coach speaks up after a wrong play. Tap Hint for help before you act.',
         ),
         RevealItem(
           front: 'Keep the count',
@@ -135,7 +135,7 @@ const atTheTableLesson = Lesson(
         ),
         RevealItem(
           front: 'Full practice',
-          back: 'No help until the end of the shoe.',
+          back: 'No help until the end of the shoe, only a count check every few rounds.',
         ),
       ],
       ordered: true,
@@ -151,7 +151,7 @@ const atTheTableLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'at_the_table.q1',
-        'Question 1',
+        'One round, in order',
         'What is the order of a round?',
         [
           'Count, bet, play, count again',
@@ -187,7 +187,7 @@ const atTheTableLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'at_the_table.q4',
-        'Question 4',
+        'The hole card',
         'When do you count the hole card?',
         ['When it is turned over', 'At the deal', 'Never'],
         0,
@@ -198,7 +198,7 @@ const atTheTableLesson = Lesson(
     QuizItem(
       ChoiceStep(
         'at_the_table.q5',
-        'Question 5',
+        'Right play, lost hand',
         'You made the right play and lost the hand. What now?',
         [
           'Carry on the same way',

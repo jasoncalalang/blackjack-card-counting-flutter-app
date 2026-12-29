@@ -1,10 +1,11 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 
 const _drill = LaunchTarget.drill(
   'Practise the true count',
-  DrillArgs(DrillId.trueCount, level: 1),
+  DrillArgs(DrillId.trueCount, level: 1, system: CountingSystem.hiLo),
 );
 
 const trueCountLesson = Lesson(
@@ -86,10 +87,10 @@ const trueCountLesson = Lesson(
     TrueCountStep(
       'true_count.tc_c',
       'Read the tray, then divide',
-      7,
-      3.5,
+      10,
+      4,
       totalDecks: 6,
-      note: '2.5 decks are in the tray, so 3.5 are left. +7 ÷ 3.5 = +2.',
+      note: '2 decks are in the tray, so 4 are left. +10 ÷ 4 = 2.5, so +2.',
     ),
     TrueCountStep(
       'true_count.tc_d',
@@ -146,17 +147,17 @@ const trueCountLesson = Lesson(
       TrueCountStep(
         'true_count.q4',
         'Read the tray, then divide',
-        10,
-        3,
+        7,
+        2,
         totalDecks: 6,
-        note: '3 decks are in the tray, so 3 are left. +10 ÷ 3 is about 3.33, so +3.',
+        note: '4 decks are in the tray, so 2 are left. +7 ÷ 2 = 3.5, so +3.',
       ),
       review: 'true_count.tc_c',
     ),
     QuizItem(
       ChoiceStep(
         'true_count.q5',
-        'Question 5',
+        'The number you carry',
         'You have worked out the true count. Which number do you keep adding cards to?',
         ['The running count', 'The true count', 'Start again at 0'],
         0,
