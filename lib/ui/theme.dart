@@ -40,23 +40,58 @@ ThemeData aceTheme(Brightness brightness) {
         padding: pad,
         shape: round12,
         textStyle: t.labelLarge,
-      ),
+      ).copyWith(side: _focusRing(c.onSurface)),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(64, 52),
-        padding: pad,
-        shape: round12,
-        side: BorderSide(color: c.outline),
-        textStyle: t.labelLarge,
-      ),
+      style:
+          OutlinedButton.styleFrom(
+            minimumSize: const Size(64, 52),
+            padding: pad,
+            shape: round12,
+            textStyle: t.labelLarge,
+          ).copyWith(
+            side: _focusRing(c.primary, rest: BorderSide(color: c.outline)),
+          ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         shape: round12,
         textStyle: t.labelLarge,
+      ).copyWith(side: _focusRing(c.primary)),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48))
+          .copyWith(side: _focusRing(c.primary)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: c.surfaceContainer,
+      indicatorColor: c.primaryContainer,
+      elevation: 0,
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: c.surfaceContainer,
+      indicatorColor: c.primaryContainer,
+      elevation: 0,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: c.surfaceContainerLow,
+      modalBackgroundColor: c.surfaceContainerLow,
+      elevation: 0,
+      modalElevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: c.surfaceContainerLow,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+        side: BorderSide(color: c.outlineVariant),
+      ),
+      titleTextStyle: t.titleLarge!.copyWith(color: c.onSurface),
+      contentTextStyle: t.bodyMedium!.copyWith(color: c.onSurface),
     ),
     dividerTheme: DividerThemeData(
       color: c.outlineVariant,
@@ -65,6 +100,14 @@ ThemeData aceTheme(Brightness brightness) {
     ),
   );
 }
+
+/// Keyboard focus is a 2px ring; otherwise [rest], or no border.
+WidgetStateProperty<BorderSide?> _focusRing(Color colour, {BorderSide? rest}) =>
+    WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? BorderSide(color: colour, width: 2)
+          : rest,
+    );
 
 const _lightScheme = ColorScheme(
   brightness: Brightness.light,
@@ -340,31 +383,31 @@ class AceColors extends ThemeExtension<AceColors> {
 }
 
 /// Filled and outlined styles for buttons on the table surface.
-ButtonStyle tableFilledStyle(BuildContext context) => FilledButton.styleFrom(
-  backgroundColor: const Color(0xFFE9DBF3),
-  foregroundColor: const Color(0xFF3B1F51),
-);
+ButtonStyle tableFilledStyle(BuildContext context) {
+  final c = AceColors.of(context);
+  return FilledButton.styleFrom(
+    backgroundColor: const Color(0xFFE9DBF3),
+    foregroundColor: const Color(0xFF3B1F51),
+    disabledBackgroundColor: c.tableRaised,
+    disabledForegroundColor: c.onTableMuted.withValues(alpha: 0.7),
+  ).copyWith(side: _focusRing(c.onTable));
+}
+
 ButtonStyle tableOutlinedStyle(BuildContext context) {
   final c = AceColors.of(context);
   return OutlinedButton.styleFrom(
     foregroundColor: c.onTable,
     disabledForegroundColor: c.onTableMuted.withValues(alpha: 0.7),
-    side: BorderSide(color: c.tableLine),
+  ).copyWith(
+    side: _focusRing(c.onTable, rest: BorderSide(color: c.tableLine)),
   );
 }
 
 abstract final class Space {
-  static const double xs = 4,
-      s = 8,
-      m = 12,
-      l = 16,
-      xl = 24,
-      xxl = 32,
-      xxxl = 48;
+  static const double xs = 4, s = 8, m = 12, l = 16, xl = 24, xxl = 32;
   static const double listMax = 720, proseMax = 600;
-  static double gutter(double width) => width < 360
-      ? 12
-      : (width < 600 ? 16 : 24); // 12 under 360, 16, 24 from 600
+  static double gutter(double width) =>
+      width < 360 ? 12 : (width < 600 ? 16 : 24);
 }
 
 /// Duration.zero when motion is reduced by the system or the setting.
@@ -386,6 +429,6 @@ abstract final class Motion {
       advance = Duration(milliseconds: 500);
 }
 
+/// True from about 1.4x text: rows of buttons and values should stack.
 bool largeText(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(16) >
-    22; // textScaler.scale(16) > 22
+    MediaQuery.textScalerOf(context).scale(16) > 22;

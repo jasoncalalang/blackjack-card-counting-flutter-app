@@ -11,5 +11,5 @@ abstract final class AppText {
   static const help =
       'If gambling is causing you harm, talk to someone. In the US, call or text 1-800-MY-RESET. Elsewhere, look for your national gambling helpline.';
   static const privacy =
-      'Nothing leaves this phone. There are no accounts, no ads and no tracking.';
+      'The app sends nothing from this phone. There are no accounts, no ads and no tracking. If you back up your phone, your progress may be part of that backup.';
 }

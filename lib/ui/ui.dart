@@ -8,4 +8,5 @@ export 'package:ace_count/ui/count_rail.dart';
 export 'package:ace_count/ui/data.dart';
 export 'package:ace_count/ui/feedback.dart';
 export 'package:ace_count/ui/layout.dart';
+export 'package:ace_count/ui/summary.dart';
 export 'package:ace_count/ui/theme.dart';

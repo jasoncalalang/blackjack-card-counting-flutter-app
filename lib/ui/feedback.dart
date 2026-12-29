@@ -10,8 +10,6 @@ abstract final class Haptics {
     if (_on(context)) HapticFeedback.selectionClick();
   }
 
-  static bool _on(BuildContext context) =>
-      SettingsScope.maybeOf(context)?.haptics ?? true;
   static void right(BuildContext context) {
     if (_on(context)) HapticFeedback.lightImpact();
   }
@@ -19,6 +17,9 @@ abstract final class Haptics {
   static void wrong(BuildContext context) {
     if (_on(context)) HapticFeedback.mediumImpact();
   }
+
+  static bool _on(BuildContext context) =>
+      SettingsScope.maybeOf(context)?.haptics ?? true;
 }
 
 /// SemanticsService.sendAnnouncement when supported; otherwise does nothing
@@ -32,6 +33,11 @@ bool announce(BuildContext context, String message) {
   );
   return true;
 }
+
+/// [text] with signs a screen reader may skip written out: '−4' is 'minus 4'.
+String spokenText(String text) => text
+    .replaceAllMapped(RegExp(r'\+(?=\d)'), (_) => 'plus ')
+    .replaceAllMapped(RegExp('\u2212(?=\\d)'), (_) => 'minus ');
 
 /// Icon + 'Right' or 'Not quite' + message. Announces itself once.
 class FeedbackPanel extends StatelessWidget {
@@ -47,38 +53,64 @@ class FeedbackPanel extends StatelessWidget {
   final String message;
   final String? title;
   final Widget? child;
+
   @override
   Widget build(BuildContext context) {
-    // STUB(shared-widgets): plain placeholder.
     final c = AceColors.of(context);
-    final ink = correct ? c.onRightContainer : c.onWrongContainer;
-    return Semantics(
-      liveRegion: true,
+    final text = Theme.of(context).textTheme;
+    final light = Theme.of(context).brightness == Brightness.light;
+    final heading = title ?? (correct ? 'Right' : 'Not quite');
+    final Color fill, ink, mark;
+    if (onTable) {
+      fill = c.tableRaised;
+      ink = c.onTable;
+      mark = switch ((correct, light)) {
+        (true, true) => c.rightContainer,
+        (true, false) => c.right,
+        (false, true) => c.wrongContainer,
+        (false, false) => c.wrong,
+      };
+    } else {
+      fill = correct ? c.rightContainer : c.wrongContainer;
+      ink = correct ? c.onRightContainer : c.onWrongContainer;
+      mark = ink;
+    }
+    return _Announced(
+      message: spokenText('$heading. $message'),
       child: Container(
         padding: const EdgeInsets.all(Space.m),
         decoration: BoxDecoration(
-          color: correct ? c.rightContainer : c.wrongContainer,
+          color: fill,
           borderRadius: BorderRadius.circular(12),
+          border: onTable ? Border.all(color: c.tableLine) : null,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
               correct ? Icons.check_circle_outline : Icons.info_outline,
-              color: ink,
+              color: mark,
             ),
             const SizedBox(width: Space.s),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title ?? (correct ? 'Right' : 'Not quite'),
-                    style: Theme.of(context).textTheme.titleSmall!
-                        .copyWith(color: ink),
-                  ),
-                  Text(message, style: TextStyle(color: ink)),
-                  ?child,
+                  Text(heading, style: text.titleSmall!.copyWith(color: ink)),
+                  if (message.isNotEmpty)
+                    Text(
+                      message,
+                      semanticsLabel: spokenText(message),
+                      style: text.bodyMedium!.copyWith(color: ink),
+                    ),
+                  if (child case final child?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.s),
+                      child: DefaultTextStyle.merge(
+                        style: text.bodyMedium!.copyWith(color: ink),
+                        child: child,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -87,4 +119,64 @@ class FeedbackPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rises into place and tells screen readers once per message, either by an
+/// announcement or as a live region, never both.
+class _Announced extends StatefulWidget {
+  const _Announced({required this.message, required this.child});
+  final String message;
+  final Widget child;
+  @override
+  State<_Announced> createState() => _AnnouncedState();
+}
+
+class _AnnouncedState extends State<_Announced>
+    with SingleTickerProviderStateMixin {
+  late final _in = AnimationController(vsync: this);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _in.duration = motionOf(context, Motion.feedback);
+    _in.forward();
+    _say();
+  }
+
+  @override
+  void didUpdateWidget(_Announced old) {
+    super.didUpdateWidget(old);
+    if (old.message != widget.message) _say();
+  }
+
+  void _say() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) announce(context, widget.message);
+  });
+
+  @override
+  void dispose() {
+    _in.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    liveRegion: !MediaQuery.supportsAnnounceOf(context),
+    child: AnimatedBuilder(
+      animation: _in,
+      child: widget.child,
+      builder: (context, child) => Opacity(
+        opacity: _in.value,
+        alwaysIncludeSemantics: true,
+        child: Transform.translate(
+          offset: Offset(0, 8 * (1 - _in.value)),
+          child: child,
+        ),
+      ),
+    ),
+  );
 }
