@@ -1,6 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:ace_count/features/drills/decision_view.dart';
 import 'package:ace_count/features/drills/drill_shell.dart';
+import 'package:material_ui/material_ui.dart';
 
+/// Plays that depend on the Hi-Lo true count, insurance included.
 class DeviationsDrill extends StatefulWidget {
   const DeviationsDrill({
     super.key,
@@ -14,7 +16,10 @@ class DeviationsDrill extends StatefulWidget {
 }
 
 class _DeviationsDrillState extends State<DeviationsDrill> {
-  // STUB(drills-decision)
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) => DecisionView(
+    run: widget.run,
+    deviations: true,
+    onFinished: widget.onFinished,
+  );
 }
