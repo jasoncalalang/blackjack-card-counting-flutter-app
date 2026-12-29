@@ -10,7 +10,17 @@ abstract interface class KeyValueStore {
 class PrefsKeyValueStore implements KeyValueStore {
   final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
   @override
-  Future<String?> read(String key) => _prefs.getString(key);
+  Future<String?> read(String key) async {
+    try {
+      return await _prefs.getString(key);
+    } on TypeError {
+      // Another type is stored here. Hand it over as text, so that it is
+      // treated like any other unreadable value instead of blocking the key.
+      final all = await _prefs.getAll(allowList: {key});
+      return all[key]?.toString();
+    }
+  }
+
   @override
   Future<void> write(String key, String value) => _prefs.setString(key, value);
   @override

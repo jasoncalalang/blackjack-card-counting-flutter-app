@@ -3,22 +3,102 @@ import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/bet_advice.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/rules.dart';
+import 'package:ace_count/state/json_document.dart';
 import 'package:ace_count/state/key_value_store.dart';
 
 /// All stores: change memory and notify at once, then save in the background.
-class SettingsStore extends ChangeNotifier {
-  // STUB(state-persistence): in memory only, nothing is saved or loaded yet.
-  SettingsStore(KeyValueStore store);
+/// Await [load] before making changes.
+abstract class _SavedStore<T> extends ChangeNotifier {
+  _SavedStore(this._document) : _state = _document.fallback();
+  final JsonDocument<T> _document;
   final ValueNotifier<bool> _saveFailed = ValueNotifier(false);
-  AppSettings _value = const AppSettings();
-  AppSettings get value => _value;
-  bool get recovered => false;
+  T _state;
+  bool _dirty = false, _erase = false, _disposed = false;
+  Future<void>? _saving;
+
+  /// Saved data could not be read, so the store started again from defaults.
+  bool get recovered => _document.recovered;
+
+  /// True while the newest state is known not to be stored.
   ValueListenable<bool> get saveFailed => _saveFailed;
-  Future<void> load() async {}
-  Future<void> retrySave() async {}
-  void update(AppSettings Function(AppSettings current) change) {
-    _value = change(_value);
+
+  Future<void> load() async {
+    await _saving;
+    _state = await _document.load();
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Saves the current state again and completes when that is done.
+  Future<void> retrySave() => _save();
+
+  void _changed() {
     notifyListeners();
+    _save();
+  }
+
+  Future<void> _reset() {
+    _state = _document.fallback();
+    _erase = true;
+    notifyListeners();
+    return _save();
+  }
+
+  /// Changes made while a save runs are stored together by one further save.
+  Future<void> _save() {
+    _dirty = true;
+    return _saving ??= _drain();
+  }
+
+  Future<void> _drain() async {
+    await null; // lets changes made in the same turn share a write
+    var ok = true;
+    while (_dirty) {
+      _dirty = false;
+      if (_erase) {
+        ok = await _document.reset(_state);
+        if (ok) _erase = false;
+      } else {
+        ok = await _document.save(_state);
+      }
+    }
+    _saving = null;
+    if (!_disposed) _saveFailed.value = !ok;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _saveFailed.dispose();
+    super.dispose();
+  }
+}
+
+Map<Object?, Object?> _map(Object? json) =>
+    json is Map ? json : throw const FormatException('expected an object');
+
+int _count(Object? json, {int? max}) {
+  if (json is! int || json < 0) return 0;
+  return max != null && json > max ? max : json;
+}
+
+class SettingsStore extends _SavedStore<AppSettings> {
+  SettingsStore(KeyValueStore store)
+    : super(
+        JsonDocument(
+          store: store,
+          key: 'ace_count.settings',
+          version: 1,
+          fallback: AppSettings.new,
+          decode: (json) => AppSettings.fromJson(_map(json)),
+          encode: (value) => value.toJson(),
+        ),
+      );
+  AppSettings get value => _state;
+  void update(AppSettings Function(AppSettings current) change) {
+    final next = change(_state);
+    if (identical(next, _state)) return;
+    _state = next;
+    _changed();
   }
 }
 
@@ -33,29 +113,57 @@ class LessonProgress {
   final int quizBest, attempts;
   final DateTime? completedAt;
   bool get completed => completedAt != null;
+
+  Map<String, Object?> toJson() => {
+    'step': stepId,
+    'quizBest': quizBest,
+    'attempts': attempts,
+    'completedAt': completedAt?.toIso8601String(),
+  };
+  static LessonProgress fromJson(Map<Object?, Object?> json) {
+    final step = json['step'], completed = json['completedAt'];
+    return LessonProgress(
+      stepId: step is String ? step : null,
+      quizBest: _count(json['quizBest']),
+      attempts: _count(json['attempts']),
+      completedAt: completed is String ? DateTime.tryParse(completed) : null,
+    );
+  }
 }
 
-class ProgressStore extends ChangeNotifier {
-  // STUB(state-persistence): in memory only, nothing is saved or loaded yet.
-  ProgressStore(KeyValueStore store, {required this.now});
+class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
+  ProgressStore(KeyValueStore store, {required this.now})
+    : super(
+        JsonDocument(
+          store: store,
+          key: 'ace_count.progress',
+          version: 1,
+          fallback: () => {},
+          decode: (json) => {
+            for (final MapEntry(:key, :value) in _map(json).entries)
+              if (key is String && value is Map)
+                key: LessonProgress.fromJson(value),
+          },
+          encode: (lessons) => {
+            for (final MapEntry(:key, :value) in lessons.entries)
+              key: value.toJson(),
+          },
+        ),
+      );
   final DateTime Function() now;
-  final ValueNotifier<bool> _saveFailed = ValueNotifier(false);
-  final Map<String, LessonProgress> _lessons = {};
-  bool get recovered => false;
-  ValueListenable<bool> get saveFailed => _saveFailed;
-  Future<void> load() async {}
-  Future<void> retrySave() async {}
+
   LessonProgress of(String lessonId) =>
-      _lessons[lessonId] ?? const LessonProgress();
+      _state[lessonId] ?? const LessonProgress();
   void setStep(String lessonId, String stepId) {
     final p = of(lessonId);
-    _lessons[lessonId] = LessonProgress(
+    if (p.stepId == stepId) return;
+    _state[lessonId] = LessonProgress(
       stepId: stepId,
       quizBest: p.quizBest,
       attempts: p.attempts,
       completedAt: p.completedAt,
     );
-    notifyListeners();
+    _changed();
   }
 
   void recordQuiz(
@@ -64,19 +172,16 @@ class ProgressStore extends ChangeNotifier {
     required bool passed,
   }) {
     final p = of(lessonId);
-    _lessons[lessonId] = LessonProgress(
+    _state[lessonId] = LessonProgress(
       stepId: p.stepId,
       quizBest: correct > p.quizBest ? correct : p.quizBest,
       attempts: p.attempts + 1,
       completedAt: p.completedAt ?? (passed ? now() : null),
     );
-    notifyListeners();
+    _changed();
   } // never clears completion
 
-  Future<void> clear() async {
-    _lessons.clear();
-    notifyListeners();
-  }
+  Future<void> clear() => _reset();
 }
 
 class CellRecord {
@@ -89,6 +194,36 @@ class CellRecord {
   final String cell;
   final int right, wrong;
   final String recent; // last 5, '1' right, '0' wrong, newest last
+
+  static const _kept = 5;
+  int get _recentMisses => '0'.allMatches(recent).length;
+
+  CellRecord _add(bool ok) {
+    final all = '$recent${ok ? 1 : 0}';
+    return CellRecord(
+      cell,
+      right: right + (ok ? 1 : 0),
+      wrong: wrong + (ok ? 0 : 1),
+      recent: all.length > _kept ? all.substring(all.length - _kept) : all,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'right': right,
+    'wrong': wrong,
+    'recent': recent,
+  };
+  static CellRecord fromJson(String cell, Map<Object?, Object?> json) {
+    final recent = json['recent'];
+    return CellRecord(
+      cell,
+      right: _count(json['right']),
+      wrong: _count(json['wrong']),
+      recent: recent is String && RegExp(r'^[01]{0,5}$').hasMatch(recent)
+          ? recent
+          : '',
+    );
+  }
 }
 
 class TableStats {
@@ -114,49 +249,260 @@ class TableStats {
       bets,
       betsGood;
   final Cents bankroll;
+
+  TableStats _copyWith({
+    int? rounds,
+    int? hands,
+    int? decisions,
+    int? correct,
+    int? checks,
+    int? checksExact,
+    int? checksClose,
+    int? bets,
+    int? betsGood,
+    Cents? bankroll,
+  }) => TableStats(
+    rounds: rounds ?? this.rounds,
+    hands: hands ?? this.hands,
+    decisions: decisions ?? this.decisions,
+    correct: correct ?? this.correct,
+    checks: checks ?? this.checks,
+    checksExact: checksExact ?? this.checksExact,
+    checksClose: checksClose ?? this.checksClose,
+    bets: bets ?? this.bets,
+    betsGood: betsGood ?? this.betsGood,
+    bankroll: bankroll ?? this.bankroll,
+  );
+
+  Map<String, Object?> toJson() => {
+    'rounds': rounds,
+    'hands': hands,
+    'decisions': decisions,
+    'correct': correct,
+    'checks': checks,
+    'checksExact': checksExact,
+    'checksClose': checksClose,
+    'bets': bets,
+    'betsGood': betsGood,
+    'bankroll': bankroll,
+  };
+  static TableStats fromJson(Object? json) {
+    if (json is! Map) return const TableStats();
+    final decisions = _count(json['decisions']);
+    final checks = _count(json['checks']);
+    final bets = _count(json['bets']);
+    final bankroll = json['bankroll'];
+    return TableStats(
+      rounds: _count(json['rounds']),
+      hands: _count(json['hands']),
+      decisions: decisions,
+      correct: _count(json['correct'], max: decisions),
+      checks: checks,
+      checksExact: _count(json['checksExact'], max: checks),
+      checksClose: _count(json['checksClose'], max: checks),
+      bets: bets,
+      betsGood: _count(json['betsGood'], max: bets),
+      bankroll: bankroll is int && bankroll >= 0 ? bankroll : startingBankroll,
+    );
+  }
 }
 
-class StatsStore extends ChangeNotifier {
-  // STUB(state-persistence): in memory only, nothing is saved or loaded yet.
-  StatsStore(KeyValueStore store);
-  final ValueNotifier<bool> _saveFailed = ValueNotifier(false);
-  final List<DrillResult> _drills = [];
-  bool get recovered => false;
-  ValueListenable<bool> get saveFailed => _saveFailed;
-  Future<void> load() async {}
-  Future<void> retrySave() async {}
+/// What is remembered about one drill level after its runs leave the history.
+class _Skill {
+  DrillResult? best;
+
+  /// The first two local days with a qualified run; two are enough to master.
+  final List<String> days = [];
+
+  void add(DrillResult r) {
+    if (!r.completed) return;
+    final old = best;
+    if (old == null || _beats(r, old)) best = r;
+    if (!r.qualified || r.level == 0 || days.length == 2) return;
+    final at = r.at.toLocal();
+    final day = '${at.year}-${at.month}-${at.day}';
+    if (!days.contains(day)) days.add(day);
+  }
+
+  static bool _beats(DrillResult a, DrillResult b) {
+    if (a.accuracy != b.accuracy) return a.accuracy > b.accuracy;
+    if (a.id == DrillId.deckCountdown) return a.elapsed < b.elapsed;
+    final am = a.median, bm = b.median;
+    return am != null && (bm == null || am < bm);
+  }
+
+  Map<String, Object?> toJson() => {'best': best?.toJson(), 'days': days};
+  static _Skill fromJson(Map<Object?, Object?> json) {
+    final skill = _Skill();
+    final best = DrillResult.fromJson(json['best']);
+    if (best != null && best.completed) skill.best = best;
+    if (json['days'] case final List<Object?> days) {
+      skill.days.addAll(days.whereType<String>().toSet().take(2));
+    }
+    return skill;
+  }
+}
+
+class _Stats {
+  _Stats();
+  static const maxDrills = 300;
+  final List<DrillResult> drills = []; // newest first
+  final Map<String, _Skill> skills = {};
+  final Map<String, Map<String, CellRecord>> cells = {}; // by rules, then cell
+  TableStats table = const TableStats();
+
+  static String skillKey(DrillId id, String variant, int level) =>
+      '${id.name}/$variant/$level';
+
+  Map<String, Object?> toJson() => {
+    'drills': [for (final r in drills) r.toJson()],
+    'skills': {
+      for (final MapEntry(:key, :value) in skills.entries) key: value.toJson(),
+    },
+    'cells': {
+      for (final MapEntry(key: rules, value: records) in cells.entries)
+        rules: {for (final r in records.values) r.cell: r.toJson()},
+    },
+    'table': table.toJson(),
+  };
+
+  static _Stats fromJson(Object? json) {
+    final data = _map(json);
+    final stats = _Stats()..table = TableStats.fromJson(data['table']);
+    if (data['drills'] case final List<Object?> drills) {
+      stats.drills.addAll(
+        drills.map(DrillResult.fromJson).nonNulls.take(maxDrills),
+      );
+    }
+    if (data['skills'] case final Map<Object?, Object?> skills) {
+      for (final MapEntry(:key, :value) in skills.entries) {
+        if (key is String && value is Map) {
+          stats.skills[key] = _Skill.fromJson(value);
+        }
+      }
+    }
+    if (data['cells'] case final Map<Object?, Object?> cells) {
+      for (final MapEntry(key: rules, value: records) in cells.entries) {
+        if (rules is! String || records is! Map) continue;
+        stats.cells[rules] = {
+          for (final MapEntry(:key, :value) in records.entries)
+            if (key is String && value is Map)
+              key: CellRecord.fromJson(key, value),
+        };
+      }
+    }
+    return stats;
+  }
+}
+
+class StatsStore extends _SavedStore<_Stats> {
+  StatsStore(KeyValueStore store)
+    : super(
+        JsonDocument(
+          store: store,
+          key: 'ace_count.stats',
+          version: 1,
+          fallback: _Stats.new,
+          decode: _Stats.fromJson,
+          encode: (stats) => stats.toJson(),
+        ),
+      );
+
   void addDrill(DrillResult result) {
-    _drills.insert(0, result);
-    notifyListeners();
+    final drills = _state.drills..insert(0, result);
+    if (drills.length > _Stats.maxDrills) drills.length = _Stats.maxDrills;
+    final key = _Stats.skillKey(result.id, result.variant, result.level);
+    (_state.skills[key] ??= _Skill()).add(result);
+    _changed();
   } // newest 300 kept; bests and qualified days kept separately
 
+  _Skill? _skill(DrillId id, String variant, int level) =>
+      _state.skills[_Stats.skillKey(id, variant, level)];
+
+  /// Completed runs only. Countdown: exact count, then lowest time. Others:
+  /// accuracy, then lowest median. A countdown best can still be a wrong
+  /// count when no run was exact, so check `correct` before showing a time.
   DrillResult? best(DrillId id, String variant, int level) =>
-      null; // completed runs only
-  List<DrillResult> history({DrillId? id, int limit = 20}) => _drills
+      _skill(id, variant, level)?.best;
+  List<DrillResult> history({DrillId? id, int limit = 20}) => _state.drills
       .where((r) => id == null || r.id == id)
       .take(limit)
       .toList(); // newest first
   SkillStatus status(DrillId id, String variant, int level) =>
-      SkillStatus.fresh;
-  int levelReached(DrillId id, String variant) =>
-      0; // highest proficient level, 0 = none
-  void recordCell(String rulesKey, String cell, bool ok) {}
-  double weakness(String rulesKey, String cell) =>
-      0.5; // 0 strong .. 1 weak; unseen 0.5
-  List<CellRecord> mostMissed(String rulesKey, {int limit = 10}) =>
-      const []; // only with a recent miss
-  TableStats get table => const TableStats();
+      switch (_skill(id, variant, level)?.days.length) {
+        null => SkillStatus.fresh,
+        0 => SkillStatus.learning,
+        1 => SkillStatus.proficient,
+        _ => SkillStatus.mastered,
+      };
+  void recordCell(String rulesKey, String cell, bool ok) {
+    final cells = _state.cells[rulesKey] ??= {};
+    cells[cell] = (cells[cell] ?? CellRecord(cell))._add(ok);
+    _changed();
+  }
+
+  /// 0 strong .. 1 weak; unseen 0.5. The share of misses in the last five
+  /// answers, with each answer not given yet counting as half a miss.
+  double weakness(String rulesKey, String cell) {
+    final record = _state.cells[rulesKey]?[cell];
+    if (record == null) return 0.5;
+    final unseen = CellRecord._kept - record.recent.length;
+    return (record._recentMisses + unseen / 2) / CellRecord._kept;
+  }
+
+  /// Only cells with a recent miss, most recent misses first.
+  List<CellRecord> mostMissed(String rulesKey, {int limit = 10}) {
+    final missed = [
+      ...?_state.cells[rulesKey]?.values.where((r) => r._recentMisses > 0),
+    ];
+    missed.sort((a, b) {
+      final recent = b._recentMisses.compareTo(a._recentMisses);
+      if (recent != 0) return recent;
+      final total = b.wrong.compareTo(a.wrong);
+      return total != 0 ? total : a.cell.compareTo(b.cell);
+    });
+    return missed.take(limit).toList();
+  }
+
+  TableStats get table => _state.table;
+
+  /// [bankroll] is the balance after the round. A bet graded right or fine
+  /// counts as good.
   void addRound({
     required int hands,
     required int decisions,
     required int correct,
     required Cents bankroll,
     BetGrade? bet,
-  }) {}
-  void addCountCheck({required bool exact, required bool close}) {}
-  void resetBankroll() {}
-  Future<void> clear() async {
-    _drills.clear();
-    notifyListeners();
+  }) {
+    final t = table;
+    _state.table = t._copyWith(
+      rounds: t.rounds + 1,
+      hands: t.hands + hands,
+      decisions: t.decisions + decisions,
+      correct: t.correct + correct,
+      bets: t.bets + (bet == null ? 0 : 1),
+      betsGood: t.betsGood + (bet == null || bet == BetGrade.off ? 0 : 1),
+      bankroll: bankroll,
+    );
+    _changed();
   }
+
+  /// [exact] and [close] are counted separately, just as they are passed.
+  void addCountCheck({required bool exact, required bool close}) {
+    final t = table;
+    _state.table = t._copyWith(
+      checks: t.checks + 1,
+      checksExact: t.checksExact + (exact ? 1 : 0),
+      checksClose: t.checksClose + (close ? 1 : 0),
+    );
+    _changed();
+  }
+
+  void resetBankroll() {
+    _state.table = table._copyWith(bankroll: startingBankroll);
+    _changed();
+  }
+
+  Future<void> clear() => _reset();
 }

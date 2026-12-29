@@ -31,6 +31,9 @@ Future<AppServices> pumpScreen(
     now: now,
   );
   if (settings != null) services.settings.update((_) => settings);
+  // Otherwise a second call in one test would keep the first screen, because
+  // the navigator keeps its route.
+  await tester.pumpWidget(const SizedBox());
   await tester.pumpWidget(
     AppScope(
       services: services,

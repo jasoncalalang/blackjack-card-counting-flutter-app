@@ -41,6 +41,13 @@ class AppServices {
 
   bool get recovered =>
       settings.recovered || progress.recovered || stats.recovered; // any store
+
+  /// Deletes progress and statistics and restores the default settings.
+  /// Onboarding is not shown again.
+  Future<void> resetAll() async {
+    settings.update((s) => AppSettings(onboarded: s.onboarded));
+    await Future.wait([settings.retrySave(), progress.clear(), stats.clear()]);
+  }
 }
 
 /// Wraps the app. Also hosts SettingsScope.
