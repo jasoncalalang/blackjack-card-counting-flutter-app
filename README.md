@@ -72,13 +72,15 @@ Without a release key, builds are signed with the debug key. That is fine for te
 
    If a password or the alias contains a backslash, write it twice.
 
-3. For CI, add these repository secrets: `ANDROID_KEYSTORE_BASE64` (the keystore, encoded with `base64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, exactly as they are. Pull request builds do not use them and are signed with the debug key.
+3. For CI, add these repository secrets: `ANDROID_KEYSTORE_BASE64` (the keystore, encoded with `base64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, exactly as they are. Only builds of `main` use them. Pull requests and other branches are signed with the debug key.
 
 Never commit a keystore or `key.properties`. Git ignores both.
 
 ### iOS signing
 
 Open `ios/Runner.xcworkspace` in Xcode, select the Runner target, and choose your team under Signing & Capabilities. You may need to change the bundle identifier to one you own. An Apple Developer Program membership is needed for TestFlight and the App Store.
+
+The App Store and TestFlight accept only numbers in the version. For a pre-release such as `1.1.0-beta.1+3`, build with `flutter build ipa --release --build-name=1.1.0`.
 
 CI keeps an unsigned iOS build as a workflow artifact. It cannot be installed on a phone until it is signed.
 
@@ -92,7 +94,7 @@ CI keeps an unsigned iOS build as a workflow artifact. It cannot be installed on
 
 To release, change `version` in `pubspec.yaml`, for example `1.0.1+2` (raise the number after `+` every time). A suffix, such as `1.1.0-beta.1+3`, makes a pre-release. `0.0.0` means "do not release". To roll back, revert the change and release it under a new, higher version.
 
-Until the Android signing secrets exist, releases are signed with a temporary debug key and marked as pre-releases.
+Until the Android signing secrets exist, releases are signed with a temporary debug key and marked as pre-releases. Adding the secrets does not replace a version that is already out: raise the version to publish a signed one.
 
 ## Structure
 

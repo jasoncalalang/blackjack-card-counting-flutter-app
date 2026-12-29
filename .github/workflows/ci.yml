@@ -52,11 +52,11 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      # Only for pushes and manual runs, so code that is not reviewed yet is
-      # never signed with the release key. Pull requests, and repositories
-      # without the secrets, use a throwaway debug key.
+      # Only for main, so code that is not reviewed yet is never signed with the
+      # release key. Pull requests, manual runs on other branches, and
+      # repositories without the secrets use a throwaway debug key.
       - name: Set up release signing
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
