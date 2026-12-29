@@ -203,6 +203,23 @@ void main() {
       expect(p.completedAt, DateTime(2026, 3, 1), reason: 'first completion');
     });
 
+    test('the last move in a lesson is kept, opening it is none', () async {
+      final kv = MemoryKeyValueStore();
+      var now = DateTime(2026, 3, 1);
+      final store = ProgressStore(kv, now: () => now);
+      store.setStep('l1', 'a', opening: true);
+      expect(store.of('l1').stepId, 'a');
+      expect(store.of('l1').usedAt, isNull);
+      store.setStep('l1', 'b');
+      now = DateTime(2026, 3, 2);
+      store.recordQuiz('l2', correct: 1, passed: false);
+      await pumpEventQueue();
+      final again = open(kv);
+      await again.load();
+      expect(again.of('l1').usedAt, DateTime(2026, 3, 1));
+      expect(again.of('l2').usedAt, DateTime(2026, 3, 2));
+    });
+
     test('bad entries are repaired one by one', () async {
       final store = open(
         MemoryKeyValueStore({

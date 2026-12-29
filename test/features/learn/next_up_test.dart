@@ -21,7 +21,12 @@ void main() {
   const settings = AppSettings();
   late AppServices services;
 
-  setUp(() async => services = await AppServices.load(MemoryKeyValueStore()));
+  late DateTime now;
+
+  setUp(() async {
+    now = DateTime(2026);
+    services = await AppServices.load(MemoryKeyValueStore(), now: () => now);
+  });
 
   NextUp suggest([AppSettings s = settings]) => nextUp(
     lessons: course,
@@ -69,6 +74,49 @@ void main() {
 
   test('a started lesson comes before everything else', () {
     services.progress.setStep('three', 'one.tags');
+    expect(suggest(), lesson('three'));
+  });
+
+  test('of two started lessons, the one used last comes first', () {
+    void move(String id, String step) {
+      now = now.add(const Duration(minutes: 1));
+      services.progress.setStep(id, step);
+    }
+
+    move('one', 'one.tags');
+    move('three', 'one.tags');
+    expect(suggest(), lesson('three'));
+    move('one', 'one.count');
+    expect(suggest(), lesson('one'));
+  });
+
+  test('a lesson that was only opened is not under way', () {
+    void look(String id) =>
+        services.progress.setStep(id, 'one.hello', opening: true);
+    look('one');
+    services.progress.setStep('three', 'one.tags');
+    expect(suggest(), lesson('three'));
+    ['one', 'three'].forEach(pass);
+    qualify(DrillId.cardFlash, 1);
+    look('extra');
+    expect(suggest(), lesson('two'));
+    expect(startedLesson(course, services.progress), isNull);
+    // One step on, it is.
+    services.progress.setStep('extra', 'one.tags');
+    expect(suggest(), lesson('extra'));
+  });
+
+  test('without times, as saved by 1.0.0, the course order decides', () async {
+    services = await AppServices.load(
+      MemoryKeyValueStore({
+        'ace_count.progress':
+            '{"v":1,"data":{"two":{"step":"one.tags"},'
+            '"three":{"step":"one.tags"}}}',
+      }),
+      now: () => now,
+    );
+    expect(suggest(), lesson('two'));
+    services.progress.setStep('three', 'one.count');
     expect(suggest(), lesson('three'));
   });
 

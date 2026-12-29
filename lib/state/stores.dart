@@ -152,11 +152,16 @@ class LessonProgress {
     this.quizBest = 0,
     this.attempts = 0,
     this.completedAt,
+    this.usedAt,
   }) : furthest = furthest ?? stepId;
   final String? stepId; // null: not started; 'quiz' = at the quiz
   final String? furthest; // the last step reached, also after going back
   final int quizBest, attempts;
   final DateTime? completedAt;
+
+  /// The last move in the lesson. Opening it does not count. Null also for
+  /// progress saved by version 1.0.0.
+  final DateTime? usedAt;
   bool get completed => completedAt != null;
 
   Map<String, Object?> toJson() => {
@@ -165,16 +170,18 @@ class LessonProgress {
     'quizBest': quizBest,
     'attempts': attempts,
     'completedAt': completedAt?.toIso8601String(),
+    'usedAt': usedAt?.toIso8601String(),
   };
   static LessonProgress fromJson(Map<Object?, Object?> json) {
     final step = json['step'], furthest = json['furthest'];
-    final completed = json['completedAt'];
+    final completed = json['completedAt'], used = json['usedAt'];
     return LessonProgress(
       stepId: step is String ? step : null,
       furthest: furthest is String ? furthest : null,
       quizBest: _count(json['quizBest']),
       attempts: _count(json['attempts']),
       completedAt: completed is String ? DateTime.tryParse(completed) : null,
+      usedAt: used is String ? DateTime.tryParse(used) : null,
     );
   }
 }
@@ -216,6 +223,7 @@ class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
   }) {
     final known = of(lessonId).stepId;
     if (known == stepId) return;
+    final at = now();
     _apply(() {
       final p = of(lessonId);
       if (opening && p.stepId != known) return;
@@ -228,6 +236,7 @@ class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
         quizBest: p.quizBest,
         attempts: p.attempts,
         completedAt: p.completedAt,
+        usedAt: opening ? p.usedAt : at,
       );
     });
   }
@@ -246,6 +255,7 @@ class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
         quizBest: correct > p.quizBest ? correct : p.quizBest,
         attempts: p.attempts + 1,
         completedAt: p.completedAt ?? (passed ? at : null),
+        usedAt: at,
       );
     });
   } // never clears completion

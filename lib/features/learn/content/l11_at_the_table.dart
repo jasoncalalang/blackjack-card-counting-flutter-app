@@ -144,7 +144,7 @@ const atTheTableLesson = Lesson(
       [
         RevealItem(
           front: 'Follow along',
-          back: 'The count stays on screen. The coach speaks up after a wrong play, including the plays that change with the count. Tap Hint for help before you act.',
+          back: 'The count stays on screen. The coach speaks up after a wrong play. Opened from this lesson, that includes the plays that change with the count. Tap Hint for help before you act.',
         ),
         RevealItem(
           front: 'Keep the count',

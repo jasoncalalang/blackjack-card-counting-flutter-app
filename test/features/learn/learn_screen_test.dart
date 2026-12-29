@@ -1,3 +1,4 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/features/learn/content/lessons.dart';
 import 'package:ace_count/features/learn/learn_screen.dart';
@@ -77,7 +78,20 @@ void main() {
     expect(find.text('You have finished the course'), findsOneWidget);
     await tester.tap(find.text('Go to the table'));
     await tester.pumpAndSettle();
-    expect(find.text('route:/table'), findsOneWidget);
+    // The table lesson 11 describes and opens.
+    final args = routeArguments(tester, '/table')! as TableArgs;
+    final taught = lessons
+        .firstWhere((l) => l.id == 'at_the_table')
+        .links
+        .map((link) => link.table)
+        .nonNulls
+        .first;
+    for (final table in [args, taught]) {
+      expect(
+        (table.preset, table.system, table.deviations),
+        (TablePreset.followAlong, CountingSystem.hiLo, true),
+      );
+    }
   });
 
   testWidgets('a lesson row opens it, and its quiz can be taken directly', (
@@ -120,6 +134,34 @@ void main() {
     await tester.tap(find.text('Start lesson'));
     await tester.pumpAndSettle();
     expect(find.text('route:/lesson'), findsOneWidget);
+  });
+
+  testWidgets('the wide pane opens the quiz or the steps as it says', (
+    tester,
+  ) async {
+    Future<LessonArgs> press(String label, {String? at}) async {
+      final services = await open(tester, size: const Size(1180, 820));
+      if (at != null) services.progress.setStep('one', at);
+      await tester.pump();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      return routeArguments(tester, '/lesson')! as LessonArgs;
+    }
+
+    for (final (label, at, quizOnly, steps) in [
+      ('Start lesson', null, false, false),
+      ('I know this: take the quiz', null, true, false),
+      ('Carry on', 'one.tags', false, false),
+      ('Take the quiz', quizStepId, false, false),
+      ('Go through the lesson', quizStepId, false, true),
+    ]) {
+      final args = await press(label, at: at);
+      expect(
+        (args.lessonId, args.quizOnly, args.steps),
+        ('one', quizOnly, steps),
+        reason: label,
+      );
+    }
   });
 
   test('lessonState covers every case', () {

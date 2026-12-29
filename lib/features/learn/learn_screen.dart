@@ -1,3 +1,4 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 import 'package:ace_count/features/learn/content/lessons.dart';
@@ -163,6 +164,14 @@ String? _buildsOn(List<Lesson> course, Lesson lesson, ProgressStore progress) {
 
 typedef _Open = void Function(Lesson lesson, {bool quizOnly, bool steps});
 
+/// As the last lessons open it: with Hi-Lo and the plays that depend on the
+/// count, which the course has taught by now.
+const _afterCourse = TableArgs(
+  TablePreset.followAlong,
+  system: CountingSystem.hiLo,
+  deviations: true,
+);
+
 class _ContinuePanel extends StatelessWidget {
   const _ContinuePanel({
     required this.lesson,
@@ -187,9 +196,9 @@ class _ContinuePanel extends StatelessWidget {
             Text('You have finished the course', style: text.headlineSmall),
             const SizedBox(height: Space.m),
             FilledButton(
-              onPressed: () => Navigator.of(
-                context,
-              ).pushNamed(AppRoutes.table, arguments: TablePreset.followAlong),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .pushNamed(AppRoutes.table, arguments: _afterCourse),
               child: const Text('Go to the table'),
             ),
           ],
@@ -260,7 +269,8 @@ class _NextUpPanel extends StatelessWidget {
         preset.title,
         'Practice table',
         AppRoutes.table,
-        preset,
+        // Suggested only after the course and the drills.
+        TableArgs(preset, deviations: preset == TablePreset.followAlong),
       ),
     };
     return AcePanel(

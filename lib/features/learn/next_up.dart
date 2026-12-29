@@ -26,13 +26,24 @@ class NextTable extends NextUp {
   final TablePreset preset;
 }
 
-/// The lesson under way, or null. Optional lessons count once started.
+/// The lesson under way that was used last, or null. Optional lessons count
+/// once started. A lesson that was opened but never left its first step has not
+/// been started: that may have been just a look.
 Lesson? startedLesson(List<Lesson> lessons, ProgressStore progress) {
+  Lesson? latest;
+  DateTime? latestUse;
   for (final lesson in lessons) {
     final p = progress.of(lesson.id);
-    if (p.stepId != null && !p.completed) return lesson;
+    if (p.stepId == null || p.completed) continue;
+    if (p.furthest == lesson.steps.first.id) continue;
+    final use = p.usedAt;
+    if (latest == null ||
+        (use != null && (latestUse == null || use.isAfter(latestUse)))) {
+      latest = lesson;
+      latestUse = use;
+    }
   }
-  return null;
+  return latest;
 }
 
 /// The first unfinished core lesson after the furthest finished one, then any
