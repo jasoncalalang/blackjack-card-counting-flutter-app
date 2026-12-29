@@ -4,6 +4,7 @@ import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/rules.dart';
+import 'package:ace_count/core/tutorial/lesson_model.dart';
 import 'package:ace_count/features/learn/next_up.dart';
 import 'package:ace_count/state/app_scope.dart';
 import 'package:ace_count/state/key_value_store.dart';
