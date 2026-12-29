@@ -6,11 +6,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Written by CI from repository secrets, or created locally. Never committed.
-val keystoreFile = rootProject.file("key.properties")
-val keystore = Properties().apply {
-    if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) }
+// The release key: CI sets environment variables, a local build uses
+// android/key.properties, which is never committed.
+val keyProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.reader().use { load(it) }
 }
+
+fun signing(variable: String, property: String): String? =
+    if (System.getenv("ANDROID_KEYSTORE_PATH").isNullOrEmpty()) {
+        keyProperties.getProperty(property)
+    } else {
+        System.getenv(variable)
+    }
+
+val keystorePath = signing("ANDROID_KEYSTORE_PATH", "storeFile")
 
 android {
     namespace = "com.acecount.ace_count"
@@ -37,12 +47,12 @@ android {
     }
 
     signingConfigs {
-        if (keystoreFile.exists()) {
+        if (keystorePath != null) {
             create("release") {
-                storeFile = file(keystore.getProperty("storeFile"))
-                storePassword = keystore.getProperty("storePassword")
-                keyAlias = keystore.getProperty("keyAlias")
-                keyPassword = keystore.getProperty("keyPassword")
+                storeFile = file(keystorePath)
+                storePassword = signing("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signing("ANDROID_KEY_ALIAS", "keyAlias")
+                keyPassword = signing("ANDROID_KEY_PASSWORD", "keyPassword")
             }
         }
     }

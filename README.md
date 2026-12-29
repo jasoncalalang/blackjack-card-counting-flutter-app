@@ -70,7 +70,7 @@ Without a release key, builds are signed with the debug key. That is fine for te
    keyPassword=...
    ```
 
-   If a password or the alias contains a backslash, write it twice.
+   Save the file as UTF-8. If a value contains a backslash, write it twice. If it starts with a space, put a backslash before it.
 
 3. For CI, add these repository secrets: `ANDROID_KEYSTORE_BASE64` (the keystore, encoded with `base64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, exactly as they are. Only builds of `main` use them. Pull requests and other branches are signed with the debug key.
 
