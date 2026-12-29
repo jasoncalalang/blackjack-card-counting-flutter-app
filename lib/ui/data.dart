@@ -145,12 +145,11 @@ class StrategyGrid extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: rows),
       ),
       Positioned.fill(
-        child: IgnorePointer(
-          child: _Sticky(
-            grid: context,
-            limit: cellH * (rows.length - 1),
-            child: header,
-          ),
+        child: _Sticky(
+          grid: context,
+          limit: cellH * (rows.length - 1),
+          // A tap on the header is not meant for the square under it.
+          child: AbsorbPointer(child: header),
         ),
       ),
     ],

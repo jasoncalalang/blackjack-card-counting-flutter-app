@@ -178,6 +178,46 @@ void main() {
     expect(got, [3, 4, 3, 3.5]);
   });
 
+  testWidgets('the deck buttons stay under the finger', (tester) async {
+    for (final (size, scale) in const [
+      (Size(320, 568), 1.0),
+      (Size(360, 740), 1.3),
+      (Size(390, 844), 2.0),
+    ]) {
+      double? decks;
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: StatefulBuilder(
+              builder: (context, setState) => DeckStepper(
+                decks: decks ?? 3,
+                answered: decks != null,
+                max: 6,
+                onChanged: (v) => setState(() => decks = v),
+              ),
+            ),
+          ),
+        ),
+        size: size,
+        textScale: scale,
+      );
+      final more = find.byTooltip('Decks left, half a deck more');
+      final at = tester.getCenter(more);
+      for (var i = 0; i < 3; i++) {
+        await tester.tapAt(at);
+        await tester.pump();
+      }
+      expect(decks, 4.5, reason: '$size');
+      expect(tester.getCenter(more), at);
+      expect(
+        find.textContaining('Set your answer').hitTestable(),
+        findsNothing,
+      );
+    }
+  });
+
   testWidgets('tray says the decks in words', (tester) async {
     final handle = tester.ensureSemantics();
     for (final (decks, words) in [

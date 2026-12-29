@@ -174,6 +174,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a card never covers half of a 10', (tester) async {
+      // Room for a step of 0.4 of a card: enough for one figure, not for two.
+      Future<Set<double>> rows(String codes) async {
+        await pumpScreen(tester, fan(codes, box: 60 + 3 * 24));
+        return {for (final o in _corners(tester)) o.dy};
+      }
+
+      expect(await rows('9c 3d Ah Ks'), hasLength(1));
+      expect(await rows('9c 3d Ah Ts'), hasLength(1), reason: 'on top');
+      expect(await rows('Tc 3d Ah Ks'), hasLength(2));
+      final at = _corners(tester);
+      expect(at[1].dx - at[0].dx, greaterThanOrEqualTo(30));
+    });
+
     testWidgets('tags do not cover each other', (tester) async {
       await pumpScreen(
         tester,

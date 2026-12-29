@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:ace_count/core/app_settings.dart';
@@ -27,6 +28,16 @@ ShoeFactory stacked(
     random: random,
   );
 };
+
+/// What is saved after play has left [bankroll].
+MemoryKeyValueStore withChips(Cents bankroll) => MemoryKeyValueStore({
+  'ace_count.stats': jsonEncode({
+    'v': 1,
+    'data': {
+      'table': {'bankroll': bankroll},
+    },
+  }),
+});
 
 /// A controller that shows every card at once.
 Future<(TableController, AppServices)> newTable(

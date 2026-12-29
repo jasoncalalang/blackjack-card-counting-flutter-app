@@ -120,7 +120,13 @@ class TableActions extends StatelessWidget {
 
   (List<Widget>, List<Widget>) _broke(BuildContext context) => (
     [
-      _line('You are out of practice chips.', style: text.titleMedium),
+      _line(
+        table.bankroll > 0
+            ? 'You have too few practice chips for a bet of '
+                  '${formatChips(unitCents)}.'
+            : 'You are out of practice chips.',
+        style: text.titleMedium,
+      ),
       _line('They have no value, so take as many as you need.'),
     ],
     [

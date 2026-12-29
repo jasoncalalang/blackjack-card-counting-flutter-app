@@ -591,6 +591,10 @@ class _FanBodyState extends State<_FanBody> {
     final tagged = fan.tags?.isNotEmpty ?? false;
     final speed = SettingsScope.maybeOf(context)?.table.dealSpeed ?? 1;
     final cardHeight = w * PlayingCardView.aspect;
+    // The only index with two characters, on a card with another over it.
+    final coversTen = fan.cards
+        .take(math.max(0, n - 1))
+        .any((c) => c.rank == Rank.ten);
     return LayoutBuilder(
       builder: (context, box) {
         final gap = w + 6;
@@ -598,7 +602,12 @@ class _FanBodyState extends State<_FanBody> {
         final wide = tagged || n <= 2 ? gap : PlayingCardView.revealFor(w);
         final least = tagged
             ? w * 0.75
-            : w * (w < PlayingCardView.compactBelow ? 0.36 : 0.24);
+            : w *
+                  (w >= PlayingCardView.compactBelow
+                      ? 0.24
+                      : coversTen
+                      ? 0.5
+                      : 0.36);
         final room = math.max(0.0, box.maxWidth - w);
         var step = n > 1 ? math.min(wide, room / (n - 1)) : 0.0;
         var perRow = n;

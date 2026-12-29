@@ -1,3 +1,4 @@
+import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/routes.dart';
@@ -219,5 +220,87 @@ void main() {
       t.getRect(find.byType(CardFan).last).bottom,
       lessThanOrEqualTo(felt.bottom),
     );
+  });
+
+  testWidgets('a hand picked after a split is let go with its round', (
+    t,
+  ) async {
+    await pumpScreen(
+      t,
+      TablePage(createShoe: stacked('8c 6d 8d Th Tc Td Ts Ac 5d Kh 9s')),
+      screenReader: true,
+    );
+    for (final label in ['Deal', 'Split', 'Stand', 'Stand']) {
+      await _press(t, label);
+    }
+    await t.tap(find.textContaining('2 \u00b7 '));
+    await _wait(t);
+    expect(find.textContaining('Hand 2:'), findsOneWidget);
+    // With a screen reader the next round is dealt, and here settled, before
+    // anything is drawn.
+    await _press(t, 'Next hand');
+    expect(t.takeException(), isNull);
+    expect(find.text('You blackjack \u00b7 bet 10'), findsOneWidget);
+    expect(find.text('You win 15'), findsOneWidget);
+  });
+
+  testWidgets('a double tap on the chip reset deals nothing', (t) async {
+    for (final gap in _gaps) {
+      final services = await pumpScreen(
+        t,
+        TablePage(createShoe: stacked('Tc 6d 4h 9s')),
+        store: withChips(0),
+      );
+      await _twice(t, 'Reset to 1,000', gap);
+      expect(find.text('Deal'), findsOneWidget, reason: '$gap ms');
+      expect(find.text('1,000'), findsOneWidget, reason: '$gap ms');
+      expect(services.stats.table.bankroll, startingBankroll);
+      await _press(t, 'Deal');
+      expect(find.text('You 14 \u00b7 bet 10'), findsOneWidget);
+    }
+  });
+
+  testWidgets('too few chips for a bet is not called none', (t) async {
+    const none = 'You are out of practice chips.';
+    const few = 'You have too few practice chips for a bet of 10.';
+    for (final (cents, shown, other) in [(0, none, few), (500, few, none)]) {
+      await pumpScreen(t, const TablePage(), store: withChips(cents));
+      expect(find.text(shown), findsOneWidget);
+      expect(find.text(other), findsNothing);
+      expect(find.text('Reset to 1,000'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the cards are in the middle of the felt', (t) async {
+    for (final size in const [
+      Size(390, 844),
+      Size(820, 1180),
+      Size(1180, 820),
+      Size(844, 390),
+      Size(568, 320),
+    ]) {
+      await pumpScreen(
+        t,
+        TablePage(createShoe: stacked('5c 6d 4h Ts 7c Td')),
+        size: size,
+      );
+      final middle = t.getCenter(find.byType(TableFelt)).dx;
+      void centred() {
+        final dealer = t.getCenter(find.byType(CardFan).first).dx;
+        final player = t.getCenter(find.byType(CardFan).last).dx;
+        // Without room for both, they are side by side.
+        expect((dealer + player) / 2, closeTo(middle, 1), reason: '$size');
+      }
+
+      await _press(t, 'Deal');
+      centred();
+      await _press(t, 'Hit'); // 9 against 6 should double
+      expect(find.text('Basic strategy says double'), findsOneWidget);
+      expect(
+        t.getCenter(find.byType(CountRail)).dx,
+        closeTo(middle, 25), // the count may have a button beside it
+        reason: '$size',
+      );
+    }
   });
 }

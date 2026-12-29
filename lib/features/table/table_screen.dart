@@ -62,9 +62,9 @@ class _TablePageState extends State<TablePage> {
   /// Runs for a moment after the buttons change, so that the second half of a
   /// double tap cannot play whatever took their place.
   Timer? _settling;
-  late (RoundPhase, int, bool) _shown;
-  (RoundPhase, int, bool) get _buttons =>
-      (_table.phase, _table.spokenId, _table.busy);
+  late (RoundPhase, int, bool, bool) _shown;
+  (RoundPhase, int, bool, bool) get _buttons =>
+      (_table.phase, _table.spokenId, _table.busy, _table.broke);
   int _heard = 0;
 
   @override
@@ -218,6 +218,7 @@ class _TablePageState extends State<TablePage> {
   }
 
   Future<void> _resetChips() async {
+    if (_ignoring) return;
     await _next(deal: false);
     if (mounted) _table.resetChips();
   }

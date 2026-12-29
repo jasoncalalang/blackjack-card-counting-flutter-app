@@ -463,7 +463,7 @@ class _StepIntent extends Intent {
 
 /// Half-deck stepper. While [answered] is false it shows a question mark: a
 /// button moves on from [decks], and a tap on the question mark takes it.
-class DeckStepper extends StatelessWidget {
+class DeckStepper extends StatefulWidget {
   const DeckStepper({
     super.key,
     required this.decks,
@@ -479,8 +479,34 @@ class DeckStepper extends StatelessWidget {
   final bool answered;
 
   @override
+  State<DeckStepper> createState() => _DeckStepperState();
+}
+
+class _DeckStepperState extends State<DeckStepper> {
+  /// What the hint under the buttons offers. Its place is kept once there is an
+  /// answer, so that the buttons stay under the finger.
+  double? _offered;
+
+  @override
+  void initState() {
+    super.initState();
+    _offer();
+  }
+
+  @override
+  void didUpdateWidget(DeckStepper old) {
+    super.didUpdateWidget(old);
+    _offer();
+  }
+
+  void _offer() {
+    if (!widget.answered) _offered = widget.decks;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final onChanged = this.onChanged;
+    final DeckStepper(:decks, :min, :max, :onChanged, :label, :answered) =
+        widget;
     final text = Theme.of(context).textTheme;
     final muted = text.bodySmall!.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -542,17 +568,24 @@ class DeckStepper extends StatelessWidget {
         ),
       ],
     );
-    if (answered) return row;
+    final offered = _offered;
+    if (offered == null) return row;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         row,
-        ExcludeSemantics(
-          child: Text(
-            'Set your answer with − and +, or tap the question mark for '
-            '${formatDecks(decks)}.',
-            textAlign: TextAlign.center,
-            style: muted,
+        Visibility(
+          visible: !answered,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: ExcludeSemantics(
+            child: Text(
+              'Set your answer with − and +, or tap the question mark for '
+              '${formatDecks(offered)}.',
+              textAlign: TextAlign.center,
+              style: muted,
+            ),
           ),
         ),
       ],

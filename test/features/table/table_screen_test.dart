@@ -571,4 +571,94 @@ void main() {
     expect(find.text('6 decks left'), findsNothing);
     expect(services.settings.value.table.dealSpeed, 2);
   });
+
+  testWidgets('every play has its key', (t) async {
+    const rules = AppSettings(rules: GameRules(lateSurrender: true));
+    for (final (key, cards, shown) in [
+      (LogicalKeyboardKey.keyH, '2c 6d 3h Ts 4c', 'You 9 \u00b7 bet 10'),
+      (LogicalKeyboardKey.keyD, '6c 6d 5h Ts 9c', 'You 20 \u00b7 bet 20'),
+      (LogicalKeyboardKey.keyP, '8c 6d 8d Ts 2c', 'Hand 1: 10 \u00b7 bet 10'),
+      (LogicalKeyboardKey.keyR, 'Tc Td 6h 9s', 'You lose 5'),
+    ]) {
+      await pumpScreen(
+        t,
+        TablePage(createShoe: stacked(cards)),
+        settings: rules,
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      await t.sendKeyEvent(key);
+      await settle(t);
+      expect(find.text(shown), findsOneWidget, reason: key.keyLabel);
+    }
+  });
+
+  testWidgets('Enter goes on to the next hand', (t) async {
+    final services = await pumpScreen(
+      t,
+      TablePage(createShoe: stacked('Tc Td 9h 7s 2c 6d 3h Ts')),
+    );
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await settle(t);
+    expect(find.text('You win 10'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    expect(find.text('You 5 \u00b7 bet 10'), findsOneWidget);
+    expect(services.stats.table.rounds, 1);
+  });
+
+  group('table options', () {
+    Future<void> choose(WidgetTester t, String label) async {
+      await t.tap(find.byTooltip('Table options'));
+      await settle(t);
+      await press(t, label);
+    }
+
+    /// Stands on 16 against 10, which is a mistake.
+    Future<void> play(WidgetTester t) async {
+      await pumpScreen(t, TablePage(createShoe: stacked('Tc Td 6h 9s')));
+      await press(t, 'Deal');
+      await press(t, 'Stand');
+    }
+
+    CountRail rail(WidgetTester t) => t.widget(find.byType(CountRail));
+
+    testWidgets('a new shoe starts the count again and sums up the last', (
+      t,
+    ) async {
+      await play(t);
+      expect(rail(t).value, -1);
+      await choose(t, 'Start a new shoe');
+      expect(find.text('Shoe summary'), findsOneWidget);
+      expect(find.text('16 against 10: hit, not stand'), findsOneWidget);
+      await press(t, 'Back to the table');
+      expect(rail(t).value, 0);
+      expect(find.text('Deal'), findsOneWidget);
+      expect(find.text('6 decks left'), findsOneWidget);
+      expect(find.textContaining('Shuffling.'), findsOneWidget);
+
+      await choose(t, 'This shoe so far');
+      expect(find.text('No hands from this shoe yet.'), findsOneWidget);
+      await press(t, 'Back to the table');
+      await choose(t, 'Last shoe');
+      expect(find.text('16 against 10: hit, not stand'), findsOneWidget);
+    });
+
+    testWidgets('this shoe so far shows the shoe in play', (t) async {
+      await play(t);
+      await choose(t, 'This shoe so far');
+      expect(find.text('Shoe summary'), findsNothing);
+      expect(find.text('16 against 10: hit, not stand'), findsOneWidget);
+      await press(t, 'Back to the table');
+      expect(rail(t).value, -1, reason: 'the shoe goes on');
+    });
+
+    testWidgets('change rules opens the settings', (t) async {
+      await pumpScreen(t, const TablePage());
+      await choose(t, 'Change rules');
+      expect(find.text('route:/settings'), findsOneWidget);
+    });
+  });
 }

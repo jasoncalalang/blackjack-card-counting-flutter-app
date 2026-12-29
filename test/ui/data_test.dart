@@ -227,4 +227,35 @@ void main() {
     expect(flow.debugNeedsPaint, isFalse);
     expect(tester.getTopLeft(find.text('A')).dy, inInclusiveRange(0, 32));
   });
+
+  testWidgets('the pinned dealer row takes its taps and still scrolls', (
+    tester,
+  ) async {
+    final got = <(int, int)>[];
+    final page = ScrollController();
+    addTearDown(page.dispose);
+    await pumpScreen(
+      tester,
+      _page(
+        StrategyGrid(
+          table: ChartTable.hard,
+          rules: _rules,
+          onTap: (r, u) => got.add((r, u)),
+        ),
+        controller: page,
+      ),
+      size: const Size(320, 568),
+    );
+    page.jumpTo(200);
+    await tester.pump();
+    final header = tester.getRect(find.text('4').first);
+    await tester.tapAt(header.center);
+    expect(got, isEmpty);
+    // Just below it is a square.
+    await tester.tapAt(header.center + const Offset(0, 40));
+    expect(got.single.$2, 4);
+    await tester.dragFrom(header.center, const Offset(0, 100));
+    await tester.pump();
+    expect(page.offset, lessThan(200));
+  });
 }

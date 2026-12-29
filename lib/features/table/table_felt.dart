@@ -96,7 +96,9 @@ class TableFelt extends StatefulWidget {
 }
 
 class _TableFeltState extends State<TableFelt> {
-  int? _picked; // a finished split hand chosen from the strip
+  /// A finished split hand chosen from the strip. The hand itself, so that the
+  /// choice ends with its round.
+  TableHand? _picked;
 
   TableController get _table => widget.table;
   TextTheme get _text => widget.text;
@@ -109,7 +111,6 @@ class _TableFeltState extends State<TableFelt> {
       final scale = MediaQuery.textScalerOf(context).scale(1);
       final width = box.maxWidth;
       final hands = _table.hands;
-      if (!_table.showsResult) _picked = null;
       final split = hands.length > 1;
       // A phone on its side is too short for long hands next to each other.
       final sideBySide =
@@ -133,14 +134,19 @@ class _TableFeltState extends State<TableFelt> {
             );
 
       final dealer = _dealer(cardWidth);
-      final shown = _picked ?? _table.activeHand;
+      final picked = hands.indexWhere((hand) => identical(hand, _picked));
+      final shown = picked < 0 ? _table.activeHand : picked;
       final player = sideBySide
           ? _allHands(cardWidth, width)
           : _player(shown, cardWidth);
       return CuedScroll.wide(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: Space.s),
-          constraints: BoxConstraints(minHeight: box.maxHeight),
+          // The scroll view lets it shrink to its cards, off centre.
+          constraints: BoxConstraints(
+            minWidth: box.maxWidth,
+            minHeight: box.maxHeight,
+          ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -321,7 +327,7 @@ class _TableFeltState extends State<TableFelt> {
                       'Hand ${i + 1}, ${_tileWord(i, hand)}'
                       '${i == ticked ? ', right play' : ''}',
                   excludeSemantics: true,
-                  onTap: result ? () => setState(() => _picked = i) : null,
+                  onTap: result ? () => setState(() => _picked = hand) : null,
                   child: Material(
                     color: i == shown ? c.tableRaised : c.table,
                     shape: RoundedRectangleBorder(
@@ -333,7 +339,9 @@ class _TableFeltState extends State<TableFelt> {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: result ? () => setState(() => _picked = i) : null,
+                      onTap: result
+                          ? () => setState(() => _picked = hand)
+                          : null,
                       child: Container(
                         constraints: const BoxConstraints(
                           minHeight: 48,
