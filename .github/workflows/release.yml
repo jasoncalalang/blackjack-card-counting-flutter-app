@@ -1,0 +1,82 @@
+# GitOps release: the version in pubspec.yaml on main is the desired state.
+# If it has no GitHub Release yet, this publishes one. Otherwise it does nothing.
+# Version 0.0.0 means "not ready to release".
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+  reconcile:
+    name: Reconcile release
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SIGNED: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare declared version with published releases
+        id: plan
+        run: |
+          version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)
+          if [ -z "$version" ]; then
+            echo "::error::No version found in pubspec.yaml"
+            exit 1
+          fi
+          publish=false
+          if [ "$version" = "0.0.0" ]; then
+            echo "Version 0.0.0: nothing to release." >> "$GITHUB_STEP_SUMMARY"
+          elif gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name' > tags.txt; then
+            if grep -Fxq "v$version" tags.txt; then
+              echo "v$version is already released: in sync." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "v$version is declared but not released: publishing." >> "$GITHUB_STEP_SUMMARY"
+              publish=true
+            fi
+          else
+            echo "::error::Could not list releases"
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          name: android
+          path: dist
+      - name: Publish release
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          apk="ace-count-$TAG.apk"
+          aab="ace-count-$TAG.aab"
+          mv "$(find dist -name app-release.apk)" "$apk"
+          mv "$(find dist -name app-release.aab)" "$aab"
+          args=(--target "$GITHUB_SHA" --title "Ace Count $TAG" --generate-notes)
+          if [ "$SIGNED" != "true" ]; then
+            args+=(--prerelease --notes "Signed with a temporary debug key: fine for testing, but it cannot be uploaded to Google Play and must be uninstalled before updating.")
+          fi
+          gh release create "$TAG" "$apk" "$aab" "${args[@]}"
