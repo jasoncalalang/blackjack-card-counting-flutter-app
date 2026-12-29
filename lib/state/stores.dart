@@ -16,6 +16,10 @@ abstract class _SavedStore<T> extends ChangeNotifier {
   bool _dirty = false, _erase = false, _disposed = false;
   Future<void>? _saving;
 
+  /// Changes made since a [load] that could not read the store. They are made
+  /// again on the saved data once it can be read.
+  List<void Function()>? _unmerged;
+
   /// Saved data could not be read, so the store started again from defaults.
   bool get recovered => _document.recovered;
 
@@ -25,19 +29,40 @@ abstract class _SavedStore<T> extends ChangeNotifier {
   Future<void> load() async {
     await _saving;
     _state = await _document.load();
+    _unmerged = _document.unread ? [] : null;
     if (!_disposed) notifyListeners();
   }
 
   /// Saves the current state again and completes when that is done.
   Future<void> retrySave() => _save();
 
-  void _changed() {
+  /// Makes [change] to the state, tells listeners and saves.
+  Future<void> _apply(void Function() change) {
+    change();
+    _unmerged?.add(change);
     notifyListeners();
-    _save();
+    return _save();
+  }
+
+  /// Reads the saved data that an earlier [load] missed, so that a save does
+  /// not replace it. False when it still cannot be read.
+  Future<bool> _catchUp() async {
+    final saved = await _document.load();
+    final changes = _unmerged;
+    if (changes == null || _erase) return true; // reset meanwhile
+    if (_document.unread) return false;
+    _state = saved;
+    _unmerged = null;
+    for (final change in changes) {
+      change();
+    }
+    if (!_disposed) notifyListeners();
+    return true;
   }
 
   Future<void> _reset() {
     _state = _document.fallback();
+    _unmerged = null;
     _erase = true;
     notifyListeners();
     return _save();
@@ -54,6 +79,10 @@ abstract class _SavedStore<T> extends ChangeNotifier {
     var ok = true;
     while (_dirty) {
       _dirty = false;
+      if (_unmerged != null && !await _catchUp()) {
+        ok = false;
+        continue;
+      }
       if (_erase) {
         ok = await _document.reset(_state);
         if (ok) _erase = false;
@@ -95,10 +124,8 @@ class SettingsStore extends _SavedStore<AppSettings> {
       );
   AppSettings get value => _state;
   void update(AppSettings Function(AppSettings current) change) {
-    final next = change(_state);
-    if (identical(next, _state)) return;
-    _state = next;
-    _changed();
+    if (identical(change(_state), _state)) return;
+    _apply(() => _state = change(_state));
   }
 }
 
@@ -155,15 +182,16 @@ class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
   LessonProgress of(String lessonId) =>
       _state[lessonId] ?? const LessonProgress();
   void setStep(String lessonId, String stepId) {
-    final p = of(lessonId);
-    if (p.stepId == stepId) return;
-    _state[lessonId] = LessonProgress(
-      stepId: stepId,
-      quizBest: p.quizBest,
-      attempts: p.attempts,
-      completedAt: p.completedAt,
-    );
-    _changed();
+    if (of(lessonId).stepId == stepId) return;
+    _apply(() {
+      final p = of(lessonId);
+      _state[lessonId] = LessonProgress(
+        stepId: stepId,
+        quizBest: p.quizBest,
+        attempts: p.attempts,
+        completedAt: p.completedAt,
+      );
+    });
   }
 
   void recordQuiz(
@@ -171,14 +199,16 @@ class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
     required int correct,
     required bool passed,
   }) {
-    final p = of(lessonId);
-    _state[lessonId] = LessonProgress(
-      stepId: p.stepId,
-      quizBest: correct > p.quizBest ? correct : p.quizBest,
-      attempts: p.attempts + 1,
-      completedAt: p.completedAt ?? (passed ? now() : null),
-    );
-    _changed();
+    final at = now();
+    _apply(() {
+      final p = of(lessonId);
+      _state[lessonId] = LessonProgress(
+        stepId: p.stepId,
+        quizBest: correct > p.quizBest ? correct : p.quizBest,
+        attempts: p.attempts + 1,
+        completedAt: p.completedAt ?? (passed ? at : null),
+      );
+    });
   } // never clears completion
 
   Future<void> clear() => _reset();
@@ -408,22 +438,28 @@ class StatsStore extends _SavedStore<_Stats> {
         ),
       );
 
-  void addDrill(DrillResult result) {
+  /// Go up by one when the chips, or all statistics and chips, are reset.
+  int get chipResets => _chipResets;
+  int get clears => _clears;
+  int _chipResets = 0, _clears = 0;
+
+  void addDrill(DrillResult result) => _apply(() {
     final drills = _state.drills..insert(0, result);
     if (drills.length > _Stats.maxDrills) drills.length = _Stats.maxDrills;
     final key = _Stats.skillKey(result.id, result.variant, result.level);
     (_state.skills[key] ??= _Skill()).add(result);
-    _changed();
-  } // newest 300 kept; bests and qualified days kept separately
+  }); // newest 300 kept; bests and qualified days kept separately
 
   _Skill? _skill(DrillId id, String variant, int level) =>
       _state.skills[_Stats.skillKey(id, variant, level)];
 
-  /// Completed runs only. Countdown: exact count, then lowest time. Others:
-  /// accuracy, then lowest median. A countdown best can still be a wrong
-  /// count when no run was exact, so check `correct` before showing a time.
+  /// Completed runs with at least one right answer. Countdown: lowest time.
+  /// Others: accuracy, then lowest median.
   DrillResult? best(DrillId id, String variant, int level) =>
-      _skill(id, variant, level)?.best;
+      switch (_skill(id, variant, level)?.best) {
+        final best? when best.correct > 0 => best,
+        _ => null,
+      };
   List<DrillResult> history({DrillId? id, int limit = 20}) => _state.drills
       .where((r) => id == null || r.id == id)
       .take(limit)
@@ -435,11 +471,10 @@ class StatsStore extends _SavedStore<_Stats> {
         1 => SkillStatus.proficient,
         _ => SkillStatus.mastered,
       };
-  void recordCell(String rulesKey, String cell, bool ok) {
+  void recordCell(String rulesKey, String cell, bool ok) => _apply(() {
     final cells = _state.cells[rulesKey] ??= {};
     cells[cell] = (cells[cell] ?? CellRecord(cell))._add(ok);
-    _changed();
-  }
+  });
 
   /// 0 strong .. 1 weak; unseen 0.5. The share of misses in the last five
   /// answers, with each answer not given yet counting as half a miss.
@@ -474,7 +509,7 @@ class StatsStore extends _SavedStore<_Stats> {
     required int correct,
     required Cents bankroll,
     BetGrade? bet,
-  }) {
+  }) => _apply(() {
     final t = table;
     _state.table = t._copyWith(
       rounds: t.rounds + 1,
@@ -485,24 +520,29 @@ class StatsStore extends _SavedStore<_Stats> {
       betsGood: t.betsGood + (bet == null || bet == BetGrade.off ? 0 : 1),
       bankroll: bankroll,
     );
-    _changed();
-  }
+  });
 
   /// [exact] and [close] are counted separately, just as they are passed.
-  void addCountCheck({required bool exact, required bool close}) {
+  void addCountCheck({required bool exact, required bool close}) => _apply(() {
     final t = table;
     _state.table = t._copyWith(
       checks: t.checks + 1,
       checksExact: t.checksExact + (exact ? 1 : 0),
       checksClose: t.checksClose + (close ? 1 : 0),
     );
-    _changed();
+  });
+
+  /// Completes when the new balance is saved, or could not be.
+  Future<void> resetBankroll() {
+    _chipResets++;
+    return _apply(
+      () => _state.table = table._copyWith(bankroll: startingBankroll),
+    );
   }
 
-  void resetBankroll() {
-    _state.table = table._copyWith(bankroll: startingBankroll);
-    _changed();
+  Future<void> clear() {
+    _chipResets++;
+    _clears++;
+    return _reset();
   }
-
-  Future<void> clear() => _reset();
 }

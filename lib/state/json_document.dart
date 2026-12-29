@@ -30,13 +30,19 @@ class JsonDocument<T> {
 
   String get backupKey => '$key.backup';
 
-  bool _recovered = false;
+  static const _readTries = 3;
+
+  bool _recovered = false, _unread = false;
   bool _backupPending = false;
   // Null when idle, so no future outlives the zone that made it.
   Future<void>? _tail;
 
-  /// Unreadable data was backed up and replaced.
+  /// Unreadable data was backed up and replaced, or nothing could be read.
   bool get recovered => _recovered;
+
+  /// The last [load] could not read the store, so what is saved there may be
+  /// fine. Try [load] again before saving over it.
+  bool get unread => _unread;
 
   /// Never throws.
   Future<T> load() => _enqueue(_load);
@@ -60,15 +66,15 @@ class JsonDocument<T> {
   }
 
   Future<T> _load() async {
-    _recovered = false;
+    _recovered = _unread = false;
     _backupPending = false;
     final String? raw;
     try {
-      raw = await store.read(key);
+      raw = await _read();
     } on Object catch (error) {
       // The stored data may be fine, so the next save must not destroy it.
       debugPrint('Could not read $key: $error');
-      _recovered = _backupPending = true;
+      _recovered = _unread = _backupPending = true;
       return fallback();
     }
     if (raw == null) return fallback();
@@ -79,13 +85,29 @@ class JsonDocument<T> {
     }
     _recovered = _backupPending = true;
     try {
-      await store.write(backupKey, raw);
+      await _backUp(raw);
       await store.remove(key);
       _backupPending = false;
     } on Object catch (error) {
       debugPrint('Could not back up $key: $error');
     }
     return fallback();
+  }
+
+  Future<String?> _read() async {
+    for (var left = _readTries - 1; left > 0; left--) {
+      try {
+        return await store.read(key);
+      } on Object catch (error) {
+        debugPrint('Could not read $key, trying again: $error');
+      }
+    }
+    return store.read(key);
+  }
+
+  /// The first backup is the one most likely to hold real data, so it stays.
+  Future<void> _backUp(String raw) async {
+    if (await store.read(backupKey) == null) await store.write(backupKey, raw);
   }
 
   T _parse(String raw) {
@@ -118,9 +140,9 @@ class JsonDocument<T> {
       try {
         if (_backupPending && !erase) {
           final old = await store.read(key);
-          if (old != null) await store.write(backupKey, old);
+          if (old != null) await _backUp(old);
         }
-        _backupPending = false;
+        _backupPending = _unread = false;
         await store.write(key, text);
         if (erase) await store.remove(backupKey);
         return true;

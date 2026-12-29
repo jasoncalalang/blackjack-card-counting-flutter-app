@@ -306,7 +306,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'You will have ${formatChips(startingBankroll)} chips again. Your '
             'statistics stay.',
         done: 'Practice chips reset.',
-        action: () async => _services.stats.resetBankroll(),
+        action: () => _services.stats.resetBankroll(),
         failed: _services.stats.saveFailed,
       ),
       _reset(

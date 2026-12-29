@@ -160,6 +160,16 @@ void main() {
       expect(find.text('Practice chips reset.'), findsOneWidget);
     });
 
+    testWidgets('chips that could not be stored are not called reset', (
+      tester,
+    ) async {
+      await open(tester);
+      store.failWrites = true;
+      await reset(tester, 'Reset practice chips');
+      expect(find.text('Practice chips reset.'), findsNothing);
+      expect(find.textContaining('could not be saved'), findsOneWidget);
+    });
+
     testWidgets('lessons only', (tester) async {
       await open(tester);
       await reset(tester, 'Reset lessons');

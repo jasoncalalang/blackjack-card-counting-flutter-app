@@ -140,6 +140,35 @@ void main() {
       expect((record.right, record.wrong, record.recent), (10, 1, '11110'));
     });
 
+    test('a failed first read loses neither old nor new results', () async {
+      final kv = MemoryKeyValueStore();
+      final old = StatsStore(kv);
+      await old.load();
+      old
+        ..addDrill(_run(correct: 30))
+        ..addRound(hands: 4, decisions: 9, correct: 8, bankroll: 70000);
+      await old.retrySave();
+
+      kv.failReads = true;
+      final store = StatsStore(kv);
+      await store.load();
+      store.addCountCheck(exact: true, close: false);
+      await pumpEventQueue();
+      expect(store.saveFailed.value, isTrue, reason: 'nothing overwritten');
+      kv.failReads = false;
+      store.addCountCheck(exact: true, close: false);
+      await pumpEventQueue();
+      expect(store.saveFailed.value, isFalse);
+
+      final again = StatsStore(kv);
+      await again.load();
+      for (final s in [store, again]) {
+        expect(s.history(), hasLength(1));
+        expect((s.table.hands, s.table.bankroll), (4, 70000));
+        expect(s.table.checks, 2);
+      }
+    });
+
     test('disposing during a save is safe', () async {
       final store = SettingsStore(MemoryKeyValueStore())
         ..update((s) => s.copyWith(haptics: false));
@@ -270,7 +299,7 @@ void main() {
 
     test('best countdown is an exact one, then the fastest', () {
       final store = StatsStore(MemoryKeyValueStore());
-      int bestAfter(int correct, int ms) {
+      int? bestAfter(int correct, int ms) {
         store.addDrill(
           _run(
             id: DrillId.deckCountdown,
@@ -281,12 +310,12 @@ void main() {
           ),
         );
         return store
-            .best(DrillId.deckCountdown, 'hiLo', 1)!
-            .elapsed
+            .best(DrillId.deckCountdown, 'hiLo', 1)
+            ?.elapsed
             .inMilliseconds;
       }
 
-      expect(bestAfter(0, 5000), 5000);
+      expect(bestAfter(0, 5000), isNull); // a wrong count is no best
       expect(bestAfter(1, 60000), 60000);
       expect(bestAfter(1, 40000), 40000);
       expect(bestAfter(0, 1000), 40000);

@@ -19,6 +19,16 @@ class _SlowStore extends MemoryKeyValueStore {
   }
 }
 
+class _FlakyStore extends MemoryKeyValueStore {
+  _FlakyStore(this.failures);
+  int failures;
+  @override
+  Future<String?> read(String key) {
+    if (failures-- > 0) throw StateError('busy');
+    return super.read(key);
+  }
+}
+
 JsonDocument<int> _doc(
   KeyValueStore store, {
   int version = 1,
@@ -73,6 +83,21 @@ void main() {
       expect(store.values['k.backup'], raw);
     });
   }
+
+  test('a second bad document does not replace the first backup', () async {
+    final store = MemoryKeyValueStore({'k': 'good data once'});
+    await _doc(store).load();
+    store.values['k'] = 'more rubbish';
+    await _doc(store).load();
+    expect(store.values['k.backup'], 'good data once');
+  });
+
+  test('one failed read is tried again', () async {
+    final store = _FlakyStore(2)..values['k'] = '{"v":1,"data":5}';
+    final doc = _doc(store);
+    expect(await doc.load(), 5);
+    expect((doc.recovered, doc.unread), (false, false));
+  });
 
   test('migrations run in order; a gap or a throw is a recovery', () async {
     const raw = '{"v":1,"data":5}';

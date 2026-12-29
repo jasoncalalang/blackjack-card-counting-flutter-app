@@ -155,7 +155,7 @@ void main() {
       stats.addDrill(
         result(DrillId.deckCountdown, correct: 0, attempts: 1, secs: 10),
       );
-      expect(read(stats, DrillId.deckCountdown).bestText, contains('off'));
+      expect(read(stats, DrillId.deckCountdown).bestText, isNull);
       for (final secs in [80, 70, 60, 50, 40]) {
         stats.addDrill(
           result(DrillId.deckCountdown, correct: 1, attempts: 1, secs: secs),
