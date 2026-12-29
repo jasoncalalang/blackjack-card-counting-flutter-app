@@ -9,7 +9,8 @@ import 'package:material_ui/material_ui.dart';
 /// (at most 45% of height, or 60% with large text; scrolls inside). [footer]
 /// is part of that area and stays in reach: it only scrolls with the rest when
 /// the screen is too short to hold it still. Landscape or >= 840 wide: exhibit
-/// left, body and bottom right.
+/// left, body and bottom right. When [question] changes, the middle goes back to
+/// its top.
 class StepScaffold extends StatelessWidget {
   const StepScaffold({
     super.key,
@@ -22,10 +23,12 @@ class StepScaffold extends StatelessWidget {
     required this.body,
     required this.bottom,
     this.footer,
+    this.question,
   });
   final String title;
   final VoidCallback onClose;
-  final String? progressText; // '4 of 9'
+  final String? progressText; // '4 of 9' or 'Quiz, 1 of 5'
+  final Object? question;
   final double? progress; // 0..1
   final Widget? trailing, exhibit, footer;
   final Widget body, bottom;
@@ -51,7 +54,12 @@ class StepScaffold extends StatelessWidget {
           icon: const Icon(Icons.close),
         ),
         titleSpacing: 0,
-        title: Text(title),
+        title: Text(
+          title,
+          maxLines: 2,
+          softWrap: true,
+          style: Theme.of(context).textTheme.titleMedium!.copyWith(height: 1.2),
+        ),
         actions: stacked || status.isEmpty
             ? null
             : [
@@ -67,7 +75,11 @@ class StepScaffold extends StatelessWidget {
             : PreferredSize(
                 preferredSize: const Size.fromHeight(4),
                 child: Semantics(
-                  label: progressText == null ? null : 'Step $progressText',
+                  label: progressText == null
+                      ? null
+                      : progressText.startsWith(RegExp(r'\d'))
+                      ? 'Step $progressText'
+                      : progressText,
                   excludeSemantics: progressText != null,
                   child: LinearProgressIndicator(
                     value: progress!.clamp(0, 1).toDouble(),
@@ -96,7 +108,7 @@ class StepScaffold extends StatelessWidget {
                 : null;
             final share = largeText(context) ? 0.6 : 0.45;
             if (!split) {
-              return _column(h * share, [
+              return _column(context, h * share, [
                 ?statusRow,
                 if (exhibit case final exhibit?) ...[
                   exhibit,
@@ -110,17 +122,17 @@ class StepScaffold extends StatelessWidget {
               children: [
                 Expanded(
                   child: Center(
-                    child: SingleChildScrollView(
-                      primary: false,
-                      padding: const EdgeInsets.symmetric(vertical: Space.m),
-                      child: ContentWidth(max: Space.proseMax, child: exhibit!),
+                    child: _CuedScroll(
+                      question: question,
+                      padding: Space.m,
+                      child: exhibit!,
                     ),
                   ),
                 ),
                 const VerticalDivider(width: 1),
                 // A phone on its side is short, so answers may take more of it.
                 Expanded(
-                  child: _column(h * (h < 480 ? 0.6 : share), [
+                  child: _column(context, h * (h < 480 ? 0.6 : share), [
                     ?statusRow,
                     body,
                   ]),
@@ -133,22 +145,19 @@ class StepScaffold extends StatelessWidget {
     );
   }
 
-  static const _roomForFooter = 200.0;
-
-  Widget _column(double bottomMax, List<Widget> middle) {
-    final pinned = footer != null && bottomMax >= _roomForFooter;
+  Widget _column(BuildContext context, double bottomMax, List<Widget> middle) {
+    final pinned =
+        footer != null && bottomMax >= (largeText(context) ? 200 : 140);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: Space.l),
-            child: ContentWidth(
-              max: Space.proseMax,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: middle,
-              ),
+          child: _CuedScroll(
+            question: question,
+            padding: Space.l,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: middle,
             ),
           ),
         ),
@@ -187,6 +196,145 @@ class StepScaffold extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Scrolls [child], and shows an arrow while more of it is out of sight below.
+class _CuedScroll extends StatefulWidget {
+  const _CuedScroll({
+    required this.question,
+    required this.padding,
+    required this.child,
+  });
+  final Object? question;
+  final double padding;
+  final Widget child;
+  @override
+  State<_CuedScroll> createState() => _CuedScrollState();
+}
+
+class _CuedScrollState extends State<_CuedScroll> {
+  final _scroll = ScrollController();
+  bool _more = false;
+
+  @override
+  void didUpdateWidget(_CuedScroll old) {
+    super.didUpdateWidget(old);
+    if (old.question != widget.question) {
+      // Not while building: the app bar listens to scrolling.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool _measure(ScrollMetrics metrics) {
+    // What is left below may be only padding.
+    final more = metrics.extentAfter > 2 * Space.l;
+    if (more != _more) setState(() => _more = more);
+    return false;
+  }
+
+  void _down() {
+    final position = _scroll.position;
+    final to = math.min(
+      position.maxScrollExtent,
+      position.pixels + position.viewportDimension * 0.8,
+    );
+    final time = motionOf(context, Motion.step);
+    if (time == Duration.zero) {
+      _scroll.jumpTo(to);
+    } else {
+      _scroll.animateTo(to, duration: time, curve: Curves.easeOut);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => n.depth == 0 && _measure(n.metrics),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) => n.depth == 0 && _measure(n.metrics),
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              controller: _scroll,
+              primary: false,
+              padding: EdgeInsets.symmetric(vertical: widget.padding),
+              child: ContentWidth(max: Space.proseMax, child: widget.child),
+            ),
+            // Screen readers scroll by themselves.
+            if (_more)
+              Positioned(
+                right: Space.s,
+                bottom: Space.s,
+                child: ExcludeSemantics(
+                  child: Material(
+                    key: scrollCueKey,
+                    color: scheme.inverseSurface.withValues(alpha: 0.85),
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: _down,
+                      child: Padding(
+                        padding: const EdgeInsets.all(Space.s),
+                        child: Icon(
+                          Icons.keyboard_arrow_down,
+                          size: 20,
+                          color: scheme.onInverseSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The arrow that says there is more below.
+@visibleForTesting
+const scrollCueKey = ValueKey('more below');
+
+/// Scrolls [child] into view when it first appears below the fold.
+class Reveal extends StatefulWidget {
+  const Reveal({super.key, required this.child});
+  final Widget child;
+  @override
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || Scrollable.maybeOf(context) == null) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: motionOf(context, Motion.feedback),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+      // A long replay is taller than the screen: its start matters most.
+      Scrollable.ensureVisible(
+        context,
+        duration: motionOf(context, Motion.feedback),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Scaffold for the four destinations: app bar with title and settings gear.

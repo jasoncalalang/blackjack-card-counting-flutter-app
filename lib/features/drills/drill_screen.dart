@@ -229,7 +229,7 @@ class _DrillScreenState extends State<DrillScreen> {
     final text = Theme.of(context).textTheme;
     final decisions = _id == DrillId.basicStrategy || _id == DrillId.deviations;
     final gate = _gate;
-    final selfPaced = _variant(_level).endsWith('-self');
+    final selfPaced = isSelfPaced(_variant(_level));
     return StepScaffold(
       title: _id.title,
       onClose: _close,
@@ -298,7 +298,7 @@ class _DrillScreenState extends State<DrillScreen> {
         .best(_id, _variant(level), level.number);
     return _LevelTile(
       title: 'Level ${level.number}: ${level.summary}',
-      detail: levelGoal(_id, level),
+      detail: levelGoal(_id, level, selfPaced: isSelfPaced(_variant(level))),
       best: best == null ? null : bestLabel(best),
       status: _status(level),
       selected: !_custom && level == _level,

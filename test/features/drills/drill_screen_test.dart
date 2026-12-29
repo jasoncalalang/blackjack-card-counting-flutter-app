@@ -314,6 +314,39 @@ void main() {
     expect(level.interval, const Duration(seconds: 1));
   });
 
+  testWidgets('a run with nothing right is no best', (tester) async {
+    final services = await pumpScreen(
+      tester,
+      const DrillScreen(args: DrillArgs(DrillId.cardFlash, level: 1)),
+    );
+    final drill = tester.widget<CardFlashDrill>(find.byType(CardFlashDrill));
+    drill.onFinished(
+      _result(drill.run, correct: 0, qualified: false),
+      const [],
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DrillResults), findsOneWidget);
+    expect(find.textContaining('New best'), findsNothing);
+    expect(find.textContaining('Best 0%'), findsNothing);
+    expect(services.stats.best(DrillId.cardFlash, 'hiLo', 1), isNull);
+  });
+
+  testWidgets('a first run below the pass mark is not celebrated', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      const DrillScreen(args: DrillArgs(DrillId.cardFlash, level: 1)),
+    );
+    final drill = tester.widget<CardFlashDrill>(find.byType(CardFlashDrill));
+    drill.onFinished(
+      _result(drill.run, correct: 9, qualified: false),
+      const [],
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('New best'), findsNothing);
+  });
+
   testWidgets('a screen reader gets its own bests', (tester) async {
     await pumpScreen(
       tester,

@@ -72,10 +72,11 @@ class _Rail extends StatelessWidget {
     this.start,
     this.animate = true,
     this.focused = false,
+    this.answered = true,
   });
   final int? value, start;
   final int min, max;
-  final bool onTable, animate, focused;
+  final bool onTable, animate, focused, answered;
 
   static double beadWidth(BuildContext context) =>
       math.max(52, MediaQuery.textScalerOf(context).scale(17) * 2.4 + 8);
@@ -86,7 +87,7 @@ class _Rail extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final value = this.value;
-    final (fill, ink) = c.forValue(value ?? 0);
+    final (fill, ink) = c.forValue(answered ? value ?? 0 : 0);
     final scaler = MediaQuery.textScalerOf(context);
     final beadH = math.max(32.0, scaler.scale(24) + 8);
     final beadW = beadWidth(context);
@@ -161,7 +162,7 @@ class _Rail extends StatelessWidget {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                signed(value),
+                                answered ? signed(value) : '?',
                                 maxLines: 1,
                                 softWrap: false,
                                 style: text.titleMedium!.copyWith(
@@ -244,7 +245,8 @@ class _RailPainter extends CustomPainter {
 }
 
 /// Answerable: drag or tap, always with 48x48 minus and plus buttons.
-/// Slider semantics, arrow keys.
+/// Slider semantics, arrow keys. Until [answered], the bead waits at [value]
+/// with a question mark, and a tap there chooses that value.
 class AnswerRail extends StatelessWidget {
   const AnswerRail({
     super.key,
@@ -254,11 +256,12 @@ class AnswerRail extends StatelessWidget {
     this.min = -20,
     this.max = 20,
     this.onTable = false,
+    this.answered = true,
   });
   final int value, min, max;
   final ValueChanged<int>? onChanged; // null: locked
   final String label;
-  final bool onTable;
+  final bool onTable, answered;
 
   @override
   Widget build(BuildContext context) {
@@ -287,7 +290,7 @@ class AnswerRail extends StatelessWidget {
 
   void _set(BuildContext context, int v) {
     final next = v.clamp(min, max);
-    if (onChanged == null || next == value) return;
+    if (onChanged == null || (answered && next == value)) return;
     Haptics.select(context);
     onChanged!(next);
   }
@@ -350,7 +353,10 @@ class _RailInputState extends State<_RailInput> {
       slider: true,
       enabled: !locked,
       label: rail.label,
-      value: spokenSigned(v),
+      value: rail.answered
+          ? spokenSigned(v)
+          : 'not answered. Double tap for ${spokenSigned(v)}',
+      onTap: rail.answered || locked ? null : () => widget.onSet(v),
       increasedValue: canUp ? spokenSigned(v + 1) : null,
       decreasedValue: canDown ? spokenSigned(v - 1) : null,
       onIncrease: canUp ? () => widget.onSet(v + 1) : null,
@@ -400,6 +406,7 @@ class _RailInputState extends State<_RailInput> {
               onTable: rail.onTable,
               animate: !_dragging,
               focused: _focused,
+              answered: rail.answered,
             ),
           ),
         ),

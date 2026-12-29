@@ -87,6 +87,15 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.pump();
 }
 
+/// Goes on after an answer: by itself with a time limit, else with a button.
+Future<void> _goOn(WidgetTester tester) async {
+  for (final label in ['Next', 'See results']) {
+    if (find.text(label).evaluate().isNotEmpty) return _tap(tester, label);
+  }
+  await tester.pump(Motion.advance);
+  await tester.pump();
+}
+
 void main() {
   const one = ['h16v10']; // hit under the default rules
 
@@ -97,7 +106,7 @@ void main() {
       final end = _Ending();
       final services = await _pump(
         tester,
-        _run(DrillId.basicStrategy, 1, items: 3, focus: one),
+        _run(DrillId.basicStrategy, 5, items: 3, focus: one),
         end,
       );
       for (var i = 0; i < 3; i++) {
@@ -124,6 +133,27 @@ void main() {
         services.stats.weakness(const GameRules().statKey, one.first),
         lessThan(0.5),
       );
+    });
+
+    testWidgets('without a time limit the reason stays until Next', (
+      tester,
+    ) async {
+      final end = _Ending();
+      await _pump(
+        tester,
+        _run(DrillId.basicStrategy, 1, items: 2, focus: one),
+        end,
+      );
+      await _tap(tester, 'Hit');
+      await tester.pump(const Duration(minutes: 1));
+      final panel = tester.widget<FeedbackPanel>(find.byType(FeedbackPanel));
+      expect(panel.correct, isTrue);
+      expect(panel.message.length, greaterThan(20)); // a reason, not 'Hit.'
+      await _tap(tester, 'Next');
+      expect(find.byType(FeedbackPanel), findsNothing);
+      await _tap(tester, 'Hit');
+      await _tap(tester, 'See results');
+      expect(end.result.correct, 2);
     });
 
     testWidgets('a miss explains, links the chart and waits', (tester) async {
@@ -169,12 +199,7 @@ void main() {
         for (var i = 0; i < 12; i++) {
           expect(find.textContaining(RegExp('^$table ')), findsOneWidget);
           await _tap(tester, 'Stand');
-          if (find.text('Next').evaluate().isNotEmpty) {
-            await _tap(tester, 'Next');
-          } else {
-            await tester.pump(Motion.advance);
-            await tester.pump();
-          }
+          await _goOn(tester);
         }
       });
     }
@@ -212,8 +237,7 @@ void main() {
           'P' => 'Split',
           _ => 'Surrender',
         });
-        await tester.pump(Motion.advance);
-        await tester.pump();
+        await _goOn(tester);
       }
       expect(end.calls, 1);
       expect(end.result.correct, 40);
@@ -282,6 +306,27 @@ void main() {
       await _tap(tester, 'See results');
       expect(end.calls, 1);
       expect(end.result.variant, endsWith('-self'));
+      // A minute an answer cannot stand in the way when nothing is timed.
+      expect(end.result.qualified, isTrue);
+    });
+
+    testWidgets('with a screen reader the next hand is announced', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _pump(
+        tester,
+        _run(DrillId.basicStrategy, 1, focus: one),
+        _Ending(),
+        screenReader: true,
+      );
+      await _tap(tester, 'Hit');
+      await _tap(tester, 'Next');
+      final live = find.semantics.byPredicate(
+        (n) => n.flagsCollection.isLiveRegion && n.label.contains('hard 16'),
+      );
+      expect(live, findsOne);
+      handle.dispose();
     });
 
     testWidgets('cards, choices and tap targets are labelled', (tester) async {
@@ -315,8 +360,7 @@ void main() {
           final total = views.skip(1).fold(0, (sum, v) => sum + v.card!.value);
           await _tap(tester, count >= indices['$total $up']! ? 'Stand' : 'Hit');
         }
-        await tester.pump(Motion.advance);
-        await tester.pump();
+        await _goOn(tester);
       }
       expect(end.calls, 1);
       expect(end.result.correct, 30);
@@ -331,9 +375,9 @@ void main() {
       while (misses < 5) {
         final insurance = find.text('Take insurance').evaluate().isNotEmpty;
         await _tap(tester, insurance ? 'Take insurance' : 'Double');
-        if (find.text('Next').evaluate().isEmpty) {
-          await tester.pump(Motion.advance);
-          await tester.pump();
+        final panel = tester.widget<FeedbackPanel>(find.byType(FeedbackPanel));
+        if (panel.correct) {
+          await _goOn(tester);
           continue;
         }
         misses++;

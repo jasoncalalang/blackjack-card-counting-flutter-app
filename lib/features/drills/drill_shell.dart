@@ -21,9 +21,9 @@ class DrillRun {
   final String variant;
   final List<String> focus;
 
-  /// No timed steps: the learner moves on with a button. Set by [drillVariant]
-  /// when a screen reader is on.
-  bool get selfPaced => variant.endsWith('-self');
+  /// No timed steps and no time goals: the learner moves on with a button. Set
+  /// by [drillVariant] when a screen reader is on.
+  bool get selfPaced => isSelfPaced(variant);
 }
 
 /// One mistake line on the results screen.
@@ -33,7 +33,7 @@ class DrillMistake {
 }
 
 /// Frame for a running drill: X with the leave question, '12 of 20', streak
-/// from 3 up, stimulus and answers. Closing with no answers yet leaves at once.
+/// from 3 up, stimulus and answers. Closing asks first while a run is part done.
 class DrillFrame extends StatelessWidget {
   const DrillFrame({
     super.key,
@@ -51,11 +51,14 @@ class DrillFrame extends StatelessWidget {
   final Widget stimulus, answers;
   final Widget? feedback, trailing;
   final String? progressText; // replaces '12 of 20'
-  final VoidCallback onLeave; // caller finishes the session as not completed
+  final VoidCallback onLeave; // caller finishes the session
+
+  bool get _allAnswered => session.attempts >= run.level.items;
 
   Future<void> _close(BuildContext context) async {
     final n = session.attempts;
-    if (n > 0) {
+    // With every question answered, closing goes to the results.
+    if (n > 0 && !_allAnswered) {
       final leave = await confirm(
         context,
         title: 'End this drill?',
@@ -86,6 +89,7 @@ class DrillFrame extends StatelessWidget {
         progress: run.level.items == 1
             ? null
             : (session.attempts / run.level.items).clamp(0, 1),
+        question: session.attempts - (feedback == null ? 0 : 1),
         exhibit: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -110,7 +114,7 @@ class DrillFrame extends StatelessWidget {
           ],
         ),
         body: switch (feedback) {
-          final feedback? => _Reveal(
+          final feedback? => Reveal(
             key: ValueKey(session.attempts),
             child: feedback,
           ),
@@ -123,38 +127,6 @@ class DrillFrame extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Scrolls feedback into view when it appears below the fold.
-class _Reveal extends StatefulWidget {
-  const _Reveal({super.key, required this.child});
-  final Widget child;
-  @override
-  State<_Reveal> createState() => _RevealState();
-}
-
-class _RevealState extends State<_Reveal> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || Scrollable.maybeOf(context) == null) return;
-      Scrollable.ensureVisible(
-        context,
-        duration: motionOf(context, Motion.feedback),
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      );
-      // A long replay is taller than the screen: its start matters most.
-      Scrollable.ensureVisible(
-        context,
-        duration: motionOf(context, Motion.feedback),
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// Every drill widget has this shape and calls onFinished exactly once.
@@ -328,7 +300,8 @@ mixin DrillRunner<W extends StatefulWidget>
     );
   }
 
-  void leave() => finish(completed: false);
+  /// Closing after the last answer still counts as a full run.
+  void leave() => finish(completed: session.attempts >= run.level.items);
 }
 
 /// Elapsed time in tenths of a second. Repaints only while [clock] runs.
@@ -393,8 +366,9 @@ String formatSeconds(Duration d, {bool short = false}) {
 }
 
 /// What a full run at [level] needs to pass.
-String levelGoal(DrillId id, DrillLevel level) {
-  final median = level.maxMedian, target = level.target;
+String levelGoal(DrillId id, DrillLevel level, {bool selfPaced = false}) {
+  final median = selfPaced ? null : level.maxMedian;
+  final target = selfPaced ? null : level.target;
   final score = id == DrillId.deckCountdown
       ? 'the exact count'
       : '${level.pass} of ${level.items} right';
@@ -410,17 +384,15 @@ String levelGoal(DrillId id, DrillLevel level) {
 /// 'Best 94%, 1.2 s'. A countdown is about time, so it shows only that.
 String bestLabel(DrillResult result) {
   if (result.id == DrillId.deckCountdown) {
-    return result.correct > 0
-        ? 'Best ${formatSeconds(result.elapsed)}'
-        : 'No exact count yet';
+    return 'Best ${formatSeconds(result.elapsed)}';
   }
   final median = result.median;
   return 'Best ${(result.accuracy * 100).floor()}%'
       '${median == null ? '' : ', ${formatSeconds(median)}'}';
 }
 
-/// Where results for [id] at [level] are kept. Runs that lose their timers
-/// under a screen reader are kept apart.
+/// Where results for [id] at [level] are kept. Runs that lose their timers or
+/// time goals under a screen reader are kept apart.
 String variantOf(
   BuildContext context,
   DrillId id,
@@ -435,9 +407,7 @@ String variantOf(
     level: level,
     selfPaced:
         MediaQuery.accessibleNavigationOf(context) &&
-        (id == DrillId.cardFlash ||
-            id == DrillId.runningCount ||
-            level.answerLimit != null),
+        (id == DrillId.cardFlash || id == DrillId.runningCount || level.timed),
   );
 }
 

@@ -36,6 +36,13 @@ class DrillLevel {
   final int perFlash, cardsPerItem;
   final Duration? interval; // between flashes
   final Duration? target; // whole-run time, countdown only
+
+  /// Something here depends on speed, so it changes for self-paced runs.
+  bool get timed =>
+      maxMedian != null ||
+      answerLimit != null ||
+      interval != null ||
+      target != null;
 }
 
 const Map<DrillId, List<DrillLevel>> drillLevels = {
@@ -262,7 +269,7 @@ class DrillResult {
   } // null if unusable
 }
 
-/// Scoring shared by every drill.
+/// Scoring shared by every drill. A self-paced run is scored on accuracy only.
 class DrillSession {
   DrillSession({required this.id, required this.level, required this.variant});
   final DrillId id;
@@ -296,7 +303,9 @@ class DrillSession {
     required bool completed,
   }) {
     final median = _median;
-    final maxMedian = level.maxMedian, target = level.target;
+    final timed = !isSelfPaced(variant);
+    final maxMedian = timed ? level.maxMedian : null;
+    final target = timed ? level.target : null;
     return DrillResult(
       id: id,
       variant: variant,
@@ -346,7 +355,12 @@ String drillVariant(
     ).statKey,
     DrillId.basicStrategy || DrillId.deviations => rules.statKey,
   };
-  return selfPaced ? '$base-self' : base;
+  return selfPaced ? '$base$_selfSuffix' : base;
 }
+
+const _selfSuffix = '-self';
+
+/// Whether [variant] is for runs without time goals, for screen readers.
+bool isSelfPaced(String variant) => variant.endsWith(_selfSuffix);
 
 enum SkillStatus { fresh, learning, proficient, mastered }

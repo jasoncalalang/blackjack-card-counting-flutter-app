@@ -118,10 +118,95 @@ void main() {
     expect(taps, 1);
   });
 
+  testWidgets('step: an arrow shows while more is below', (tester) async {
+    Widget screen(Object question, {int lines = 40}) => StepScaffold(
+      title: 'Lesson',
+      onClose: () {},
+      question: question,
+      body: Text('One line.\n' * lines),
+      bottom: const Text('Answer here'),
+    );
+    await pumpScreen(tester, screen(1));
+    final cue = find.byKey(scrollCueKey);
+    final offset = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(cue, findsOneWidget);
+    while (cue.evaluate().isNotEmpty) {
+      final before = offset.pixels;
+      await tester.tap(cue);
+      await tester.pump();
+      await tester.pump();
+      expect(offset.pixels, greaterThan(before));
+    }
+    expect(offset.extentAfter, lessThan(40));
+
+    await pumpScreen(tester, screen(1, lines: 2));
+    expect(cue, findsNothing);
+  });
+
+  testWidgets('step: the next question starts at its top', (tester) async {
+    final question = ValueNotifier(1);
+    addTearDown(question.dispose);
+    await pumpScreen(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: question,
+        builder: (_, value, _) => StepScaffold(
+          title: 'Lesson',
+          onClose: () {},
+          question: value,
+          body: Text('One line.\n' * 40),
+          bottom: const Text('Answer here'),
+        ),
+      ),
+    );
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -200),
+    );
+    await tester.pump();
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(position.pixels, greaterThan(0));
+    question.value = 2;
+    await tester.pump();
+    await tester.pump();
+    expect(position.pixels, 0);
+  });
+
+  testWidgets('step: progress is spoken once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final (text, spoken) in [
+      ('2 of 9', 'Step 2 of 9'),
+      ('Quiz, 1 of 5', 'Quiz, 1 of 5'),
+    ]) {
+      await pumpScreen(
+        tester,
+        StepScaffold(
+          title: 'Lesson',
+          onClose: () {},
+          progressText: text,
+          progress: 0.2,
+          body: const Text('Body'),
+          bottom: const Text('Bottom'),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.byType(LinearProgressIndicator)).label,
+        contains(spoken),
+      );
+      expect(find.bySemanticsLabel(RegExp('Step Quiz')), findsNothing);
+    }
+    semantics.dispose();
+  });
+
   testWidgets('step: footer stays in reach under long content', (tester) async {
     for (final (size, scale) in const [
       (Size(320, 568), 2.0),
       (Size(390, 844), 1.0),
+      (Size(844, 390), 1.0),
       (Size(568, 320), 2.0), // too short to pin, so it scrolls
     ]) {
       var taps = 0;
@@ -142,7 +227,7 @@ void main() {
         textScale: scale,
       );
       final button = find.byType(FilledButton);
-      if (size.height > 400) {
+      if (size.height > 320) {
         expect(tester.getRect(button).bottom, lessThanOrEqualTo(size.height));
       } else {
         await tester.ensureVisible(button);

@@ -499,10 +499,25 @@ void main() {
       await _press(tester, 'Check');
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('End drill'));
-      await tester.pumpAndSettle();
+      expect(find.text('End drill'), findsNothing); // nothing left to lose
       expect(done.results.single.completed, isTrue);
     });
+  });
+
+  testWidgets('level 5 shows the tray at once, even with large text', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      TrueCountDrill(
+        run: _run(DrillId.trueCount, 5),
+        onFinished: _Finished().call,
+      ),
+      size: const Size(320, 568),
+      textScale: 2,
+    );
+    expect(find.byType(DeckTray).hitTestable(), findsOneWidget);
+    expect(find.byKey(scrollCueKey), findsOneWidget);
   });
 
   group('true count', () {

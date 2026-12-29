@@ -155,12 +155,26 @@ class _TrueCountDrillState extends State<TrueCountDrill>
         ],
       ),
     );
+    final tray = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DeckTray(
+          totalDecks: p.totalDecks,
+          decksInTray: p.totalDecks - p.decksLeft,
+          labelled: !_tray,
+        ),
+        const SizedBox(height: Space.xs),
+        Text('${p.totalDecks}-deck shoe', style: text.bodySmall),
+      ],
+    );
     return Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: Space.xl,
       runSpacing: Space.m,
       children: [
+        // The question is about the tray, so nothing may push it off screen.
+        if (!showDecks) tray,
         figure('Running count', signed(p.running), spokenSigned(p.running)),
         if (showDecks)
           figure(
@@ -168,18 +182,7 @@ class _TrueCountDrillState extends State<TrueCountDrill>
             formatDecks(_decks),
             formatDecks(_decks),
           ),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DeckTray(
-              totalDecks: p.totalDecks,
-              decksInTray: p.totalDecks - p.decksLeft,
-              labelled: !_tray,
-            ),
-            const SizedBox(height: Space.xs),
-            Text('${p.totalDecks}-deck shoe', style: text.bodySmall),
-          ],
-        ),
+        if (showDecks) tray,
       ],
     );
   }

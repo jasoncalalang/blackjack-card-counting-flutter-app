@@ -28,7 +28,9 @@ class DrillResults extends StatelessWidget {
 
   bool get _countdown => result.id == DrillId.deckCountdown;
 
-  bool get _newBest => best?.at == result.at && result.correct > 0;
+  /// Worth a mention only when enough answers were right.
+  bool get _isBest => best?.at == result.at;
+  bool get _newBest => _isBest && result.correct >= run.level.pass;
 
   String get _message {
     final level = run.level;
@@ -82,7 +84,7 @@ class DrillResults extends StatelessWidget {
               : '${result.correct} of ${result.attempts}',
           message: _message,
           newBest: _newBest,
-          comparison: best == null || _newBest ? null : bestLabel(best),
+          comparison: best == null || _isBest ? null : bestLabel(best),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Space.s,

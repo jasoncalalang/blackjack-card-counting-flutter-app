@@ -70,6 +70,10 @@ class _DecisionViewState extends State<DecisionView>
     _deal();
   }
 
+  /// A right answer against the clock moves straight on. Without a limit there
+  /// is time to read why it was right.
+  bool get _autoAdvance => (_outcome?.ok ?? false) && _limit != null;
+
   int? get _limit => _selfPaced ? null : run.level.answerLimit?.inSeconds;
   bool get _isLast => session.attempts >= run.level.items;
 
@@ -129,7 +133,7 @@ class _DecisionViewState extends State<DecisionView>
     }
     ok ? Haptics.right(context) : Haptics.wrong(context);
     setState(() => _outcome = _Outcome(ok: ok, given: given));
-    if (ok && !_selfPaced) after(Motion.advance, _next);
+    if (_autoAdvance) after(Motion.advance, _next);
   }
 
   void _next() {
@@ -160,7 +164,7 @@ class _DecisionViewState extends State<DecisionView>
         selfPaced: _selfPaced,
       ),
       feedback: outcome == null ? null : _feedback(outcome),
-      answers: outcome != null && (!outcome.ok || _selfPaced)
+      answers: outcome != null && !_autoAdvance
           ? DrillButton(_isLast ? 'See results' : 'Next', onPressed: _next)
           : _answers(enabled: outcome == null),
     );
@@ -193,7 +197,9 @@ class _DecisionViewState extends State<DecisionView>
   Widget _feedback(_Outcome outcome) => FeedbackPanel(
     correct: outcome.ok,
     title: outcome.given == null ? 'Out of time' : null,
-    message: _explain(_problem, _rules),
+    message: _autoAdvance
+        ? '${_answer(_problem)}.'
+        : _explain(_problem, _rules),
     child: outcome.ok || _problem.insurance
         ? null
         : Align(
@@ -206,9 +212,9 @@ class _DecisionViewState extends State<DecisionView>
   );
 }
 
-/// A run without the answer limit keeps its bests apart from timed runs.
+/// A run without its limit or time goal keeps its bests apart from timed runs.
 DrillRun _runFor(DrillRun run, {required bool selfPaced}) =>
-    !selfPaced || run.selfPaced || run.level.answerLimit == null
+    !selfPaced || run.selfPaced || !run.level.timed
     ? run
     : DrillRun(
         id: run.id,
@@ -243,16 +249,25 @@ class _Stimulus extends StatelessWidget {
       if (rules.decks <= 2) 'Multi-deck chart. Small differences apply.',
       if (selfPaced) 'Self-paced while your screen reader is on',
     ];
+    // Read out as one sentence when the next hand comes up.
+    Widget announced(Widget child) => !selfPaced
+        ? child
+        : Semantics(
+            container: true,
+            liveRegion: true,
+            label: spokenText(_situation(problem)),
+            excludeSemantics: true,
+            child: child,
+          );
     return LayoutBuilder(
       builder: (context, box) {
         final width = min(
           box.maxWidth * 0.2,
           screen * 0.13,
         ).clamp(44.0, 88.0).toDouble();
-        return Column(
+        final hands = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: Space.s),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -294,6 +309,13 @@ class _Stimulus extends StatelessWidget {
               ] else
                 _Count(problem.trueCount!, 'True count'),
             ],
+          ],
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: Space.s),
+            announced(hands),
             const SizedBox(height: Space.m),
             Text(
               problem.insurance ? 'Do you take insurance?' : 'What do you do?',
@@ -364,6 +386,18 @@ class _Cards extends StatelessWidget {
 
 String _capital(String s) => s[0].toUpperCase() + s.substring(1);
 
+/// 'Dealer shows 10 of spades. You have 9 of clubs, 7 of hearts, hard 16. True
+/// count +2.'
+String _situation(DecisionProblem p) => [
+  'Dealer shows ${p.dealerUp.spoken}.',
+  'You have ${p.hand.cards.map((c) => c.spoken).join(', ')}, '
+      '${p.hand.describe}.',
+  if (p.running case final running?)
+    'Running count ${signed(running)}, ${formatDecks(p.decksLeft!)} decks left.'
+  else if (p.trueCount case final count?)
+    'True count ${signed(count)}.',
+].join(' ');
+
 String _insuranceLabel(bool take) => take ? 'Take insurance' : 'No insurance';
 
 String _answer(DecisionProblem p) =>
@@ -403,7 +437,7 @@ String _explain(DecisionProblem p, GameRules rules) {
     return '${_answer(p)}, as usual: this count does not change it. '
         '${p.advice.reason} $counted.';
   }
-  final index = entry.index(h17: rules.hitSoft17)!;
+  final index = entry.index(h17: rules.hitSoft17);
   return '${entry.atOrAbove.label} at ${signed(index)} or higher, otherwise '
       '${entry.below.label.toLowerCase()}. $counted, '
       'so ${_answer(p).toLowerCase()}.';
