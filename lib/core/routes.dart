@@ -25,9 +25,13 @@ enum TablePreset {
 }
 
 class TableArgs {
-  const TableArgs(this.preset, {this.system});
+  const TableArgs(this.preset, {this.system, this.deviations = false});
   final TablePreset preset;
   final CountingSystem? system; // overrides the setting at this table
+
+  /// The coach includes the plays that depend on the count, whatever the
+  /// stage says.
+  final bool deviations;
 }
 
 class LessonArgs {

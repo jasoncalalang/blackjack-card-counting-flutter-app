@@ -16,26 +16,35 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class TableScreen extends StatelessWidget {
-  const TableScreen({super.key, this.preset = TablePreset.custom, this.system});
+  const TableScreen({
+    super.key,
+    this.preset = TablePreset.custom,
+    this.system,
+    this.deviations = false,
+  });
   final TablePreset preset;
   final CountingSystem? system;
+  final bool deviations;
 
   @override
   Widget build(BuildContext context) =>
-      TablePage(preset: preset, system: system);
+      TablePage(preset: preset, system: system, deviations: deviations);
 }
 
 /// The practice table. [system] replaces the learner's own counting system, for
-/// lessons that teach one. [createShoe] lets a test deal known cards.
+/// lessons that teach one, and with [deviations] the coach starts with the plays
+/// that depend on the count. [createShoe] lets a test deal known cards.
 class TablePage extends StatefulWidget {
   const TablePage({
     super.key,
     this.preset = TablePreset.custom,
     this.system,
+    this.deviations = false,
     this.createShoe,
   });
   final TablePreset preset;
   final CountingSystem? system;
+  final bool deviations;
   final ShoeFactory? createShoe;
 
   @override
@@ -64,7 +73,8 @@ class _TablePageState extends State<TablePage> {
     if (!_ready) {
       _ready = true;
       final settings = _settings;
-      final options = TableOptions.forPreset(widget.preset, settings.table);
+      var options = TableOptions.forPreset(widget.preset, settings.table);
+      if (widget.deviations) options = options.copyWith(coachDeviations: true);
       final random = _services.newRandom();
       final createShoe = widget.createShoe;
       _table = createShoe == null
@@ -122,16 +132,22 @@ class _TablePageState extends State<TablePage> {
 
   void _settingsChanged() {
     final settings = _settings;
-    if (widget.preset == TablePreset.custom) {
-      _table.setOptions(settings.table);
-    }
+    final saved = settings.table;
+    _table.setOptions(
+      widget.preset == TablePreset.custom
+          ? saved
+          : _table.options.copyWith(
+              dealSpeed: saved.dealSpeed,
+              trayInsteadOfNumber: saved.trayInsteadOfNumber,
+            ),
+    );
     _table.applySettings(settings);
   }
 
   void _speak() {
     if (_heard == _table.spokenId) return;
     _heard = _table.spokenId;
-    announce(context, _table.spoken);
+    announce(context, _table.announcement);
   }
 
   // Player input.
@@ -151,6 +167,10 @@ class _TablePageState extends State<TablePage> {
 
   void _deal() {
     if (!_ignoring) _table.deal();
+  }
+
+  void _finishDealing() {
+    if (!_ignoring) _table.finishReplay();
   }
 
   void _act(PlayerAction action) {
@@ -282,7 +302,7 @@ class _TablePageState extends State<TablePage> {
     // A focused button keeps its own Enter.
     if (event.logicalKey == LogicalKeyboardKey.enter && node.hasPrimaryFocus) {
       if (_table.busy) {
-        _table.finishReplay();
+        _finishDealing();
       } else if (_table.broke) {
         return KeyEventResult.ignored;
       } else if (_table.showsResult) {
@@ -319,7 +339,7 @@ class _TablePageState extends State<TablePage> {
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 excludeFromSemantics: true,
-                onTap: _table.busy ? _table.finishReplay : null,
+                onTap: _table.busy ? _finishDealing : null,
                 child: DefaultTextStyle.merge(
                   style: text.bodyMedium,
                   child: SafeArea(child: _body(context, text)),
@@ -364,7 +384,7 @@ class _TablePageState extends State<TablePage> {
             Semantics(
               container: true,
               liveRegion: true,
-              label: _table.spoken,
+              label: _table.announcement,
               child: const SizedBox(height: 1),
             ),
         ],

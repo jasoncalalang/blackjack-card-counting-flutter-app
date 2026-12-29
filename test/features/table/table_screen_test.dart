@@ -121,6 +121,11 @@ void main() {
     expect(find.text('Dealer'), findsOneWidget);
     await t.pump(const Duration(milliseconds: 310));
     expect(find.text('Dealer 3'), findsOneWidget);
+    // The second half of a double tap on Deal is not meant for the cards.
+    await t.tapAt(const Offset(195, 60));
+    await t.pump();
+    expect(find.text('You 6 \u00b7 bet 10'), findsNothing);
+    await t.pump(const Duration(milliseconds: 60));
     await t.tapAt(const Offset(195, 60));
     await t.pump();
     expect(find.text('You 6 \u00b7 bet 10'), findsOneWidget);
@@ -352,6 +357,23 @@ void main() {
     await hold.up();
     await t.pump();
     expect(find.text('+3'), findsNothing);
+
+    // The system can take the finger away, for instance for a call.
+    final lost = await t.startGesture(t.getCenter(eye));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('+3'), findsOneWidget);
+    await lost.cancel();
+    await t.pump();
+    expect(find.text('+3'), findsNothing);
+
+    // A sheet over the table ends a peek as well.
+    await t.tap(eye);
+    await t.pump();
+    expect(find.text('+3'), findsOneWidget);
+    await t.tap(find.byTooltip('Table options'));
+    await t.pumpAndSettle();
+    expect(find.text('+3'), findsNothing);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('leaving in the middle of a hand asks first', (t) async {
@@ -518,4 +540,35 @@ void main() {
       await press(t, 'Continue');
     },
   );
+
+  testWidgets('the count stays on screen beside a coach note', (t) async {
+    await pumpScreen(
+      t,
+      TablePage(
+        preset: TablePreset.followAlong,
+        createShoe: stacked('Th 6d 5s 7c 5d 6c'),
+      ),
+      size: const Size(320, 568),
+    );
+    await press(t, 'Deal');
+    await press(t, 'Hit');
+    expect(find.text('Basic strategy says stand'), findsOneWidget);
+    expect(find.byType(CountRail).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a guided stage follows the shared options', (t) async {
+    final services = await pumpScreen(
+      t,
+      TablePage(preset: TablePreset.followAlong, createShoe: stacked('')),
+    );
+    expect(find.text('6 decks left'), findsOneWidget);
+    services.settings.update(
+      (s) => s.copyWith(
+        table: s.table.copyWith(dealSpeed: 2, trayInsteadOfNumber: true),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('6 decks left'), findsNothing);
+    expect(services.settings.value.table.dealSpeed, 2);
+  });
 }

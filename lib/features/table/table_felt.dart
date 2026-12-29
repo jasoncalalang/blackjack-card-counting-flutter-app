@@ -137,9 +137,9 @@ class _TableFeltState extends State<TableFelt> {
       final player = sideBySide
           ? _allHands(cardWidth, width)
           : _player(shown, cardWidth);
-      return SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: Space.s),
-        child: ConstrainedBox(
+      return CuedScroll.wide(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: Space.s),
           constraints: BoxConstraints(minHeight: box.maxHeight),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -174,10 +174,13 @@ class _TableFeltState extends State<TableFelt> {
     },
   );
 
-  /// Height of the count, or of the note that takes its place.
+  /// Height of the count and of the note with it.
   double _middle(BuildContext context, double width, double scale) {
     final note = _table.note;
-    if (note == null) return 72 * scale.clamp(1, 1.6);
+    final count = _CountArea.shows(_table) || note == null
+        ? 72 * scale.clamp(1.0, 1.6)
+        : 0.0;
+    if (note == null) return count;
     // Beside the words: page and panel padding, the icon and the close button.
     final room = math.min(480, width - 2 * Space.s) - 24 - 24 - Space.s - 48;
     double lines(String words, TextStyle style) {
@@ -191,7 +194,8 @@ class _TableFeltState extends State<TableFelt> {
       return height;
     }
 
-    return lines(note.title, _text.titleSmall!) +
+    return count +
+        lines(note.title, _text.titleSmall!) +
         lines(note.message, _text.bodyMedium!) +
         2 * Space.m +
         2 * Space.s;
@@ -259,7 +263,7 @@ class _TableFeltState extends State<TableFelt> {
       covered: _table.checking,
       width: cardWidth,
       text: _text,
-      ticked: index == _table.activeHand && _table.lastPlayRight == true,
+      ticked: index == _table.tickedHand,
       playing: playing,
       semantics: [
         several ? '$name of ${_table.hands.length}' : 'Your hand',
@@ -295,6 +299,8 @@ class _TableFeltState extends State<TableFelt> {
 
   /// One tile for each split hand; the chosen hand is drawn full size.
   Widget _strip(int shown) {
+    // The full size hand has its own tick.
+    final ticked = _table.tickedHand == shown ? null : _table.tickedHand;
     final c = AceColors.of(context);
     final result = _table.showsResult;
     return Padding(
@@ -311,7 +317,9 @@ class _TableFeltState extends State<TableFelt> {
                   container: true,
                   button: result,
                   selected: i == shown,
-                  label: 'Hand ${i + 1}, ${_tileWord(i, hand)}',
+                  label:
+                      'Hand ${i + 1}, ${_tileWord(i, hand)}'
+                      '${i == ticked ? ', right play' : ''}',
                   excludeSemantics: true,
                   onTap: result ? () => setState(() => _picked = i) : null,
                   child: Material(
@@ -335,9 +343,24 @@ class _TableFeltState extends State<TableFelt> {
                         padding: const EdgeInsets.all(Space.xs),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${i + 1} \u00b7 ${_tileWord(i, hand)}',
-                            style: _text.labelMedium,
+                          child: Row(
+                            children: [
+                              Text(
+                                '${i + 1} \u00b7 ${_tileWord(i, hand)}',
+                                style: _text.labelMedium,
+                              ),
+                              if (i == ticked)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: Space.xs,
+                                  ),
+                                  child: Icon(
+                                    Icons.check_circle_outline,
+                                    size: 16,
+                                    color: c.onTable,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
@@ -456,43 +479,57 @@ class _HandView extends StatelessWidget {
   }
 }
 
-/// The count, or what the coach has to say.
+/// The count and what the coach has to say.
 class _CountArea extends StatelessWidget {
   const _CountArea({required this.table, required this.text});
   final TableController table;
   final TextTheme text;
 
+  /// A note does not hide a count that is on show or can be peeked at: the
+  /// learner is following it. A count that stays hidden gives up its place.
+  static bool shows(TableController table) =>
+      table.options.countDisplay != CountDisplay.hidden ||
+      (table.gradesBets && table.note == null);
+
   @override
   Widget build(BuildContext context) {
-    final c = AceColors.of(context);
-    if (table.note case final note?) {
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Row(
-          children: [
-            Expanded(
-              child: FeedbackPanel(
-                onTable: true,
-                correct: note.good,
-                title: note.title,
-                message: note.message,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Dismiss',
-              color: c.onTable,
-              onPressed: table.dismissNote,
-              icon: const Icon(Icons.close),
-            ),
-          ],
+    // Large text leaves no room for both, so the note comes first.
+    final parts = [
+      if (shows(table)) _count(),
+      if (table.note case final note?) _note(context, note),
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.s,
+      children: largeText(context) ? parts.reversed.toList() : parts,
+    );
+  }
+
+  Widget _note(BuildContext context, TableNote note) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 480),
+    child: Row(
+      children: [
+        Expanded(
+          child: FeedbackPanel(
+            onTable: true,
+            announced: note.hint,
+            correct: note.good,
+            title: note.title,
+            message: note.message,
+          ),
         ),
-      );
-    }
+        IconButton(
+          tooltip: 'Dismiss',
+          color: AceColors.of(context).onTable,
+          onPressed: table.dismissNote,
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    ),
+  );
+
+  Widget _count() {
     final options = table.options;
-    // Someone who only plays is not asked to think about a count.
-    if (options.countDisplay == CountDisplay.hidden && !table.gradesBets) {
-      return const SizedBox.shrink();
-    }
     final visible = table.countVisible;
     final trueCount = options.showTrueCount && visible
         ? table.trueCountNow
@@ -532,16 +569,34 @@ class _CountArea extends StatelessWidget {
 }
 
 /// Tap to show or hide, or hold to look for a moment.
-class _PeekButton extends StatelessWidget {
+class _PeekButton extends StatefulWidget {
   const _PeekButton({required this.table});
   final TableController table;
 
   @override
+  State<_PeekButton> createState() => _PeekButtonState();
+}
+
+class _PeekButtonState extends State<_PeekButton> {
+  bool _held = false;
+  TableController get table => widget.table;
+
+  void _letGo() {
+    // A short tap also ends in a cancelled long press.
+    if (!_held) return;
+    _held = false;
+    table.setPeeking(false);
+  }
+
+  @override
   Widget build(BuildContext context) => GestureDetector(
     excludeFromSemantics: true,
-    onLongPressStart: (_) => table.setPeeking(true),
-    onLongPressEnd: (_) => table.setPeeking(false),
-    onLongPressCancel: () {},
+    onLongPressStart: (_) {
+      _held = true;
+      table.setPeeking(true);
+    },
+    onLongPressEnd: (_) => _letGo(),
+    onLongPressCancel: _letGo,
     child: IconButton(
       color: AceColors.of(context).onTable,
       onPressed: () => table.setPeeking(!table.peeking),

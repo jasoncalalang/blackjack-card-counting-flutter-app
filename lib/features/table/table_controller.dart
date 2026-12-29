@@ -18,6 +18,7 @@ import 'package:ace_count/core/strategy/charts.dart';
 import 'package:ace_count/core/strategy/deviations.dart';
 import 'package:ace_count/features/table/table_text.dart';
 import 'package:ace_count/state/stores.dart';
+import 'package:ace_count/ui/feedback.dart';
 import 'package:ace_count/ui/theme.dart';
 import 'package:flutter/foundation.dart';
 
@@ -47,13 +48,21 @@ class TableNote {
     required this.good,
     required this.title,
     required this.message,
+    this.hint = false,
   });
-  final bool good;
+
+  /// [hint]: asked for, so it comes on its own. Other notes are part of what is
+  /// spoken about the play they follow.
+  final bool good, hint;
   final String title, message;
 }
 
 /// What happened since the last shuffle.
 class ShoeLog {
+  ShoeLog(this.system);
+
+  /// The system this shoe was counted with. The next shoe may use another.
+  final CountingSystem system;
   int rounds = 0;
   int decisions = 0, correct = 0, missedDeviations = 0, hints = 0;
   int checks = 0, checksExact = 0, checksClose = 0;
@@ -71,7 +80,7 @@ class ShoeLog {
 
   /// The drill for the part furthest below its target, or null when every
   /// part is on target.
-  DrillId? weakest(CountingSystem system) {
+  DrillId? get weakest {
     double gap(int good, int all, double target) =>
         all == 0 ? 0 : target - good / all;
     final plays = gap(correct, decisions, _targets.plays);
@@ -81,9 +90,12 @@ class ShoeLog {
     if (worst <= 0) return null;
     if (worst == count) return DrillId.runningCount;
     if (worst == plays) {
-      return missedDeviations * 2 > decisions - correct
-          ? DrillId.deviations
-          : DrillId.basicStrategy;
+      if (missedDeviations * 2 <= decisions - correct) {
+        return DrillId.basicStrategy;
+      }
+      // The index drill is for Hi-Lo. In another system these were insurance
+      // bets, which are read off the count.
+      if (system == CountingSystem.hiLo) return DrillId.deviations;
     }
     return system.usesTrueCount ? DrillId.trueCount : DrillId.runningCount;
   }
@@ -156,7 +168,8 @@ class TableController extends ChangeNotifier {
   final List<String> _roundSlips = [];
   TableNote? _note;
   bool? _lastPlayRight;
-  ShoeLog _log = ShoeLog();
+  int? _gradedHand;
+  late ShoeLog _log;
   ShoeLog? _lastShoe;
 
   /// Show every card at once, for screen readers.
@@ -164,6 +177,10 @@ class TableController extends ChangeNotifier {
 
   /// The newest sentence for screen readers. [spokenId] changes with it.
   String spoken = '';
+
+  /// [spoken] with what the coach says about it. One message, because a second
+  /// one could cut off the first.
+  String announcement = '';
   int spokenId = 0;
 
   // What is on the table.
@@ -282,6 +299,9 @@ class TableController extends ChangeNotifier {
   /// Set after a graded play when the coach answers right away.
   bool? get lastPlayRight => _lastPlayRight;
 
+  /// The hand whose last play was right, which may not be the active one.
+  int? get tickedHand => _lastPlayRight == true ? _gradedHand : null;
+
   /// Index plays are for Hi-Lo only.
   bool get deviationsApply =>
       _options.coachDeviations && _system == CountingSystem.hiLo;
@@ -315,7 +335,7 @@ class TableController extends ChangeNotifier {
   void _statsChanged() {
     if (_clears != _stats.clears) {
       _clears = _stats.clears;
-      _log = ShoeLog();
+      _log = ShoeLog(_system);
       _lastShoe = null;
     }
     final reset = _chipResets != _stats.chipResets;
@@ -349,6 +369,7 @@ class TableController extends ChangeNotifier {
   void _startShoe(Cents bankroll) {
     _rules = _settings.rules;
     _system = _settings.system;
+    _log = ShoeLog(_system);
     _advisor = StrategyAdvisor(_rules);
     _counter = RunningCounter(system: _system, decks: _rules.decks);
     _seen = [];
@@ -364,7 +385,7 @@ class TableController extends ChangeNotifier {
 
   void _endShoe() {
     _lastShoe = _log;
-    _log = ShoeLog();
+    _log = ShoeLog(_system);
     _sinceCheck = 0;
   }
 
@@ -481,13 +502,7 @@ class TableController extends ChangeNotifier {
   /// What the coach would say about this hand. Without deviations it is plain
   /// basic strategy.
   PlayAdvice _advice(BlackjackHand hand, Rank up, Set<PlayerAction> legal) {
-    final hiLo = _system == CountingSystem.hiLo;
-    final counted = _advisor.advise(
-      hand: hand,
-      dealerUp: up,
-      legal: legal,
-      trueCount: hiLo ? playCount : null,
-    );
+    final counted = _countedAdvice(hand, up, legal);
     if (deviationsApply) return counted;
     final basic = _advisor.advise(hand: hand, dealerUp: up, legal: legal);
     // The count play is right too, even while the coach only teaches basics.
@@ -498,6 +513,18 @@ class TableController extends ChangeNotifier {
       reason: basic.reason,
     );
   }
+
+  /// The play for the count now. Index plays are for Hi-Lo only.
+  PlayAdvice _countedAdvice(
+    BlackjackHand hand,
+    Rank up,
+    Set<PlayerAction> legal,
+  ) => _advisor.advise(
+    hand: hand,
+    dealerUp: up,
+    legal: legal,
+    trueCount: _system == CountingSystem.hiLo ? playCount : null,
+  );
 
   void resolveInsurance({required bool take}) {
     if (busy || phase != RoundPhase.insurance || (take && !canInsure)) return;
@@ -566,39 +593,59 @@ class TableController extends ChangeNotifier {
     }
     if (_options.coach != CoachMode.rightAway) return;
     _lastPlayRight = right;
+    _gradedHand = _active;
     if (!right) {
       _note = TableNote(good: false, title: title!, message: message!);
     }
   }
 
-  /// Shows the play before it is made. A hinted play is not scored.
+  /// Shows the play before it is made. A hinted play is not scored. A coach
+  /// who only teaches basic strategy still names the play for the count when it
+  /// is another one, since both are right.
   void hint() {
     if (!canHint) return;
     if (!_hinted) _log.hints++;
     _hinted = true;
     if (phase == RoundPhase.insurance) {
-      final worthIt = _options.coachDeviations && _insuranceWorthIt;
+      final counts = _options.coachDeviations;
+      final worthIt = gradesBets && _insuranceWorthIt;
       final take = worthIt && canInsure;
       _note = TableNote(
         good: true,
-        title: take ? 'Hint: insure' : 'Hint: no insurance',
-        message: !_options.coachDeviations
-            ? 'Basic strategy never takes insurance.'
-            : worthIt && !take
-            ? '$_insuranceReason You do not have the chips for it now.'
-            : _insuranceReason,
+        hint: true,
+        title: !take
+            ? 'Hint: no insurance'
+            : counts
+            ? 'Hint: insure'
+            : 'Hint: insure, by the count',
+        message: counts
+            ? '$_insuranceReason'
+                  '${worthIt && !take ? ' You do not have the chips for it now.' : ''}'
+            : take
+            ? 'Basic strategy never takes insurance, but with the count it is '
+                  'worth taking at $insuranceThreshold.'
+            : 'Basic strategy never takes insurance.',
       );
     } else {
-      final advice = _advice(
-        _hands[_active].hand,
-        _dealer.first.rank,
-        _engine.legalActions,
-      );
-      _note = TableNote(
-        good: true,
-        title: 'Hint: ${advice.action.label.toLowerCase()}',
-        message: advice.reason,
-      );
+      final hand = _hands[_active].hand, up = _dealer.first.rank;
+      final legal = _engine.legalActions;
+      final advice = _advice(hand, up, legal);
+      final counted = gradesBets ? _countedAdvice(hand, up, legal) : advice;
+      final play = advice.action.label.toLowerCase();
+      final byCount = counted.action.label.toLowerCase();
+      _note = play == byCount
+          ? TableNote(
+              good: true,
+              hint: true,
+              title: 'Hint: $play',
+              message: advice.reason,
+            )
+          : TableNote(
+              good: true,
+              hint: true,
+              title: 'Hint: $byCount, by the count',
+              message: '${counted.reason} Basic strategy alone says $play.',
+            );
     }
     notifyListeners();
   }
@@ -779,12 +826,13 @@ class TableController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stops dealing while the table is out of sight.
+  /// Stops dealing while the table is out of sight, and ends a peek.
   void setPaused(bool paused) {
     if (_paused == paused) return;
     _paused = paused;
     _timer?.cancel();
     _timer = null;
+    if (paused) setPeeking(false);
     if (!paused && busy) _wait();
   }
 
@@ -914,12 +962,15 @@ class TableController extends ChangeNotifier {
       words.add('Playing hand ${_active + 1}.');
     }
     _say(words.join(' '));
+    if (_note case TableNote(:final title, :final message, hint: false)) {
+      announcement = spokenText('$spoken $title. $message');
+    }
   }
 
   static String _capital(String s) => s[0].toUpperCase() + s.substring(1);
 
   void _say(String sentence) {
-    spoken = sentence;
+    spoken = announcement = sentence;
     spokenId++;
   }
 

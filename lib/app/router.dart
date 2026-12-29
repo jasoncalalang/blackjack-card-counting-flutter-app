@@ -18,6 +18,7 @@ Route<void>? onGenerateRoute(RouteSettings s) {
     (AppRoutes.table, final TableArgs args) => TableScreen(
       preset: args.preset,
       system: args.system,
+      deviations: args.deviations,
     ),
     (AppRoutes.table, final TablePreset preset) => TableScreen(preset: preset),
     (AppRoutes.table, null) => const TableScreen(),

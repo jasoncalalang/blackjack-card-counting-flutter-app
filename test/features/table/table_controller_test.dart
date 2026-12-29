@@ -4,6 +4,7 @@ import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/engine/round_events.dart';
+import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 import 'package:ace_count/features/table/table_controller.dart';
@@ -481,7 +482,7 @@ void main() {
       table.deal();
       table.act(PlayerAction.hit);
       table.act(PlayerAction.stand);
-      expect(table.log.weakest(table.system), DrillId.basicStrategy);
+      expect(table.log.weakest, DrillId.basicStrategy);
     });
   });
 
@@ -533,5 +534,87 @@ void main() {
     expect(table.spoken, 'You drew 2 of clubs. Hard 18.');
     table.act(PlayerAction.stand);
     expect(table.spoken, 'Dealer has 24, bust. You win 10.');
+  });
+
+  group('the shoe summary', () {
+    test('keeps the system the shoe was counted with', () async {
+      final (table, _) = await newTable('Tc 9d Th 9s');
+      table.deal();
+      table.act(PlayerAction.stand);
+      final log = table.log;
+      table.applySettings(const AppSettings(system: CountingSystem.ko));
+      table.newShoe();
+      expect(log.system, CountingSystem.hiLo);
+      expect(table.log.system, CountingSystem.ko);
+    });
+
+    test('offers the index drill for Hi-Lo only', () {
+      ShoeLog missed(CountingSystem system) => ShoeLog(system)
+        ..decisions = 4
+        ..correct = 3
+        ..missedDeviations = 1;
+      expect(missed(CountingSystem.hiLo).weakest, DrillId.deviations);
+      for (final system in CountingSystem.values) {
+        if (system == CountingSystem.hiLo) continue;
+        expect(missed(system).weakest, isNot(DrillId.deviations));
+      }
+      expect(missed(CountingSystem.zen).weakest, DrillId.trueCount);
+      expect(missed(CountingSystem.ko).weakest, DrillId.runningCount);
+    });
+  });
+
+  test('the tick stays with the hand that was played', () async {
+    final (table, _) = await newTable('8h 6d 8s Tc Td 5c');
+    table.deal();
+    table.act(PlayerAction.split);
+    table.act(PlayerAction.stand);
+    expect(table.activeHand, 1);
+    expect(table.tickedHand, 0);
+  });
+
+  test('a mistake and its reason are one announcement', () async {
+    final (table, _) = await newTable('Tc 5d 6h Ts 2c 9d');
+    table.deal();
+    expect(table.announcement, table.spoken);
+    table.act(PlayerAction.hit);
+    expect(table.announcement, startsWith('${table.spoken} Basic strategy '));
+    final said = table.announcement;
+    table.hint();
+    expect(table.announcement, said);
+  });
+
+  group('hints do not contradict the count lessons', () {
+    // A round of low cards, so that the count is high for [hand].
+    Future<TableController> rich(String hand) async {
+      final (table, _) = await newTable(
+        '',
+        settings: const AppSettings(rules: GameRules(decks: 1)),
+        options: TableOptions.forPreset(
+          TablePreset.followAlong,
+          const TableOptions(),
+        ),
+        shoe: stacked('5c 6d 5s 4d 2c 5h $hand', size: 52),
+      );
+      table.deal();
+      table.act(PlayerAction.stand);
+      table.nextRound();
+      table.deal();
+      expect(table.playCount, greaterThanOrEqualTo(3));
+      table.hint();
+      return table;
+    }
+
+    test('about a play that the count changes', () async {
+      final table = await rich('9c Td 7s 8h');
+      expect(table.note!.title, 'Hint: stand, by the count');
+      expect(table.note!.message, endsWith('Basic strategy alone says hit.'));
+    });
+
+    test('about insurance', () async {
+      final table = await rich('9c Ah 7s 8h');
+      expect(table.phase, RoundPhase.insurance);
+      expect(table.note!.title, 'Hint: insure, by the count');
+      expect(table.note!.message, contains(table.insuranceThreshold));
+    });
   });
 }

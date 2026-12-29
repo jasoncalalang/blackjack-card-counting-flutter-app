@@ -58,8 +58,7 @@ class TableActions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Flexible(
-          child: SingleChildScrollView(
-            primary: false,
+          child: CuedScroll.wide(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

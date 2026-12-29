@@ -197,7 +197,7 @@ Future<void> showShoeSummary(
   ShoeLog log, {
   required String title,
 }) async {
-  final weakest = log.weakest(table.system);
+  final weakest = log.weakest;
   final drill = await showAceSheet<DrillId>(
     context,
     title: title,
@@ -219,6 +219,7 @@ Future<void> showShoeSummary(
     AppRoutes.drill,
     arguments: DrillArgs(
       drill,
+      system: log.system,
       focus: drill == DrillId.basicStrategy ? log.cells.toList() : const [],
     ),
   );
@@ -292,10 +293,10 @@ class _Summary extends StatelessWidget {
               child: Text('and $more more', style: text.bodyMedium),
             ),
         ],
-        if (table.options.coachDeviations && !table.deviationsApply)
+        if (table.options.coachDeviations && log.system != CountingSystem.hiLo)
           Padding(
             padding: const EdgeInsets.only(top: Space.m),
-            child: Text(_hiLoOnly(table.system), style: small),
+            child: Text(_hiLoOnly(log.system), style: small),
           ),
         const SizedBox(height: Space.m),
         Text(
