@@ -49,7 +49,7 @@ flutter build ios --release --no-codesign  # iOS, compile check only
 flutter build ipa --release              # iOS, needs signing
 ```
 
-The app was written on Linux without the Android SDK or Xcode. The analyzer and tests ran there, but no Android or iOS build did, and it has not been tried on a real device. The first CI run is the first native build.
+The app was written on Linux without the Android SDK or Xcode, so only the analyzer and tests ran there. CI makes the native builds: check the latest run under Actions for their state. The app has not been tried on a real device.
 
 ### Android signing
 
@@ -70,7 +70,9 @@ Without a release key, builds are signed with the debug key. That is fine for te
    keyPassword=...
    ```
 
-3. For CI, add these repository secrets: `ANDROID_KEYSTORE_BASE64` (the keystore, encoded with `base64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+   If a password or the alias contains a backslash, write it twice.
+
+3. For CI, add these repository secrets: `ANDROID_KEYSTORE_BASE64` (the keystore, encoded with `base64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, exactly as they are. Pull request builds do not use them and are signed with the debug key.
 
 Never commit a keystore or `key.properties`. Git ignores both.
 
@@ -88,7 +90,7 @@ CI keeps an unsigned iOS build as a workflow artifact. It cannot be installed on
 2. Merge it. `release.yml` runs the same checks on `main`, then compares `version` in `pubspec.yaml` with the published GitHub Releases.
 3. If that version has no release, it is tagged and published with an APK and an app bundle. If it has one, nothing happens.
 
-To release, change `version` in `pubspec.yaml`, for example `1.0.1+2` (raise the number after `+` every time). `0.0.0` means "do not release". To roll back, revert the change and release it under a new, higher version.
+To release, change `version` in `pubspec.yaml`, for example `1.0.1+2` (raise the number after `+` every time). A suffix, such as `1.1.0-beta.1+3`, makes a pre-release. `0.0.0` means "do not release". To roll back, revert the change and release it under a new, higher version.
 
 Until the Android signing secrets exist, releases are signed with a temporary debug key and marked as pre-releases.
 

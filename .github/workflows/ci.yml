@@ -52,9 +52,11 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      # Without the signing secrets (forks, pull requests, or not set up yet)
-      # the build falls back to a throwaway debug key.
+      # Only for pushes and manual runs, so code that is not reviewed yet is
+      # never signed with the release key. Pull requests, and repositories
+      # without the secrets, use a throwaway debug key.
       - name: Set up release signing
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -66,11 +68,12 @@ jobs:
             exit 0
           fi
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          # A backslash starts an escape in a properties file, so double it.
           {
-            echo "storeFile=$RUNNER_TEMP/release.jks"
-            echo "storePassword=$STORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
+            printf 'storeFile=%s\n' "$RUNNER_TEMP/release.jks"
+            printf 'storePassword=%s\n' "${STORE_PASSWORD//\\/\\\\}"
+            printf 'keyAlias=%s\n' "${KEY_ALIAS//\\/\\\\}"
+            printf 'keyPassword=%s\n' "${KEY_PASSWORD//\\/\\\\}"
           } > android/key.properties
       - run: flutter pub get --enforce-lockfile
       - run: flutter build apk --release
