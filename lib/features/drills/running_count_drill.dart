@@ -163,28 +163,23 @@ class _RunningCountDrillState extends State<RunningCountDrill>
         ? 'Self-paced while your screen reader is on.'
         : '${level.perFlash == 1 ? 'One' : '${level.perFlash}'} at a time, '
               '${formatSeconds(level.interval ?? _slowest, short: true)} each.';
-    return Column(
-      children: [
-        Text(
-          !_generator.startedNewShoe
-              ? 'The same shoe goes on. Start from'
-              : first || level.number < 4
-              ? 'A new shoe. Start from'
-              : 'The shoe was shuffled. Start again from',
-          textAlign: TextAlign.center,
-          style: text.bodyLarge,
-        ),
-        Text(
-          signed(_problem.start),
-          semanticsLabel: spokenSigned(_problem.start),
-          style: text.displayLarge,
-        ),
-        Text(
-          '${_cards.length} cards. $pace',
-          textAlign: TextAlign.center,
-          style: text.bodyMedium,
-        ),
-      ],
+    final intro = !_generator.startedNewShoe
+        ? 'The same shoe goes on. Start from'
+        : first || level.number < 4
+        ? 'A new shoe. Start from'
+        : 'The shoe was shuffled. Start again from';
+    final start = signed(_problem.start);
+    final cards = '${_cards.length} cards. $pace';
+    // The button keeps the focus, so each new start has to be read out.
+    return LiveLabel(
+      label: 'Round ${session.attempts + 1}. $intro $start. $cards',
+      child: Column(
+        children: [
+          Text(intro, textAlign: TextAlign.center, style: text.bodyLarge),
+          Text(start, style: text.displayLarge),
+          Text(cards, textAlign: TextAlign.center, style: text.bodyMedium),
+        ],
+      ),
     );
   }
 

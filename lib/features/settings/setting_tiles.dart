@@ -77,10 +77,16 @@ class ChoiceTile<T extends Object> extends StatelessWidget {
                     // A tap on the current choice closes the sheet too.
                     toggleable: true,
                     contentPadding: EdgeInsets.zero,
-                    title: Text(choice.label),
+                    title: Text(
+                      choice.label,
+                      semanticsLabel: spokenText(choice.label),
+                    ),
                     subtitle: choice.detail == null
                         ? null
-                        : Text(choice.detail!),
+                        : Text(
+                            choice.detail!,
+                            semanticsLabel: spokenText(choice.detail!),
+                          ),
                   ),
               ],
             ),
@@ -94,9 +100,10 @@ class ChoiceTile<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = choices.where((c) => c.value == value).firstOrNull;
+    final summary = [current?.label, current?.detail].nonNulls.join('. ');
     return ListTile(
       title: Text(title),
-      subtitle: Text([current?.label, current?.detail].nonNulls.join('. ')),
+      subtitle: Text(summary, semanticsLabel: spokenText(summary)),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _open(context),
     );

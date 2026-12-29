@@ -193,4 +193,26 @@ void main() {
     settings: const AppSettings(system: CountingSystem.omegaII),
     after: reach,
   );
+
+  testWidgets('each card is read out where announcements do not work', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(
+      tester,
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(supportsAnnounce: false),
+          child: screen,
+        ),
+      ),
+    );
+    await tag(tester, -1);
+    await tester.pumpAndSettle();
+    expect(liveLabels(tester), contains('Running count minus 1. Card 1 of 52'));
+    await tag(tester, 0);
+    await tester.pumpAndSettle();
+    expect(liveLabels(tester), contains('Running count minus 1. Card 2 of 52'));
+    semantics.dispose();
+  });
 }

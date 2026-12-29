@@ -713,4 +713,37 @@ void main() {
       },
     );
   });
+
+  for (final size in const [Size(844, 390), Size(320, 568)]) {
+    testWidgets('a replay starts in view at ${size.width.toInt()}', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        _drill(_run(DrillId.runningCount, 5)),
+        size: size,
+        reduceMotion: false,
+      );
+      await _press(tester, 'Show the cards');
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await _setRail(tester, 20);
+      await _press(tester, 'Check');
+      await tester.pumpAndSettle();
+      final top = tester.getRect(find.byType(FeedbackPanel)).top;
+      expect(top, inInclusiveRange(0, size.height / 2));
+      expect(find.text('Not quite').hitTestable(), findsOneWidget);
+    });
+  }
+
+  testWidgets('each start of a round is read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _start(tester, _run(DrillId.runningCount, 5), _Finished());
+    expect(
+      liveLabels(tester),
+      contains(startsWith('Round 1. A new shoe. Start from ')),
+    );
+    semantics.dispose();
+  });
 }

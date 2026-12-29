@@ -62,7 +62,7 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
   void _say(String? more) => announce(
     context,
     'Running count ${spokenSigned(_counter.running)}'
-    '${more == null ? '' : '. $more'}',
+    '${more == null ? '' : '. ${spokenText(more)}'}',
   );
 
   Future<void> _reset() async {
@@ -262,6 +262,7 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
   }) {
     final system = _counter.system;
     final gap = SizedBox(height: short ? Space.xs : Space.m);
+    final announced = MediaQuery.supportsAnnounceOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -278,7 +279,7 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
         ),
         if (!short) const SizedBox(height: Space.s),
         // The number speaks for both, so the rail is left out for screen
-        // readers. It is live only where announcements are not available.
+        // readers.
         if (!short)
           ExcludeSemantics(
             child: CountRail(
@@ -290,10 +291,22 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
             ),
           ),
         if (!short) const SizedBox(height: Space.s),
-        Semantics(
-          liveRegion: !MediaQuery.supportsAnnounceOf(context),
-          child: CountReadout(value: _counter.running, label: 'Running count'),
-        ),
+        // Live only where announcements are not available. The place makes
+        // every card heard, also one that leaves the count as it was.
+        if (announced)
+          CountReadout(value: _counter.running, label: 'Running count')
+        else
+          LiveLabel(
+            label: [
+              'Running count ${signed(_counter.running)}',
+              'Card ${_counter.cardsSeen} of $_total',
+              if (_finished) _finishText,
+            ].join('. '),
+            child: CountReadout(
+              value: _counter.running,
+              label: 'Running count',
+            ),
+          ),
         gap,
         if (system.usesTrueCount) ...[
           _trueCount(context),
@@ -315,7 +328,11 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
         ),
         if (_finished) ...[
           const SizedBox(height: Space.s),
-          Text(_finishText, textAlign: TextAlign.center),
+          Text(
+            _finishText,
+            semanticsLabel: spokenText(_finishText),
+            textAlign: TextAlign.center,
+          ),
         ],
       ],
     );
