@@ -3,6 +3,7 @@ import 'package:ace_count/app/home_shell.dart';
 import 'package:ace_count/app/router.dart';
 import 'package:ace_count/app/shell_notices.dart';
 import 'package:ace_count/core/app_settings.dart';
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/features/counter/practice_counter_screen.dart';
@@ -143,6 +144,38 @@ void main() {
         expect(screen.runtimeType, type);
       });
     }
+  });
+
+  testWidgets('the router hands on what it was given', (tester) async {
+    await tester.pumpWidget(const SizedBox());
+    T open<T>(String name, Object args) =>
+        (onGenerateRoute(RouteSettings(name: name, arguments: args))!
+                    as MaterialPageRoute<void>)
+                .builder(tester.element(find.byType(SizedBox)))
+            as T;
+
+    final table = open<TableScreen>(
+      AppRoutes.table,
+      const TableArgs(
+        TablePreset.bet,
+        system: CountingSystem.hiLo,
+        deviations: true,
+      ),
+    );
+    expect(
+      (table.preset, table.system, table.deviations),
+      (TablePreset.bet, CountingSystem.hiLo, true),
+    );
+    expect(
+      open<TableScreen>(AppRoutes.table, TablePreset.count).preset,
+      TablePreset.count,
+    );
+    const lesson = LessonArgs('running_count', quizOnly: true);
+    expect(open<LessonScreen>(AppRoutes.lesson, lesson).args, same(lesson));
+    const drill = DrillArgs(DrillId.trueCount, level: 2);
+    expect(open<DrillScreen>(AppRoutes.drill, drill).args, same(drill));
+    const cell = ReferenceArgs(cell: 'h16v10');
+    expect(open<ReferenceScreen>(AppRoutes.reference, cell).args, same(cell));
   });
 
   testWidgets('a settings change does not animate the theme', (tester) async {

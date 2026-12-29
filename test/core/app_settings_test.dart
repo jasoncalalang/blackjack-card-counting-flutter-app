@@ -84,4 +84,74 @@ void main() {
     expect(full.coach, CoachMode.off);
     expect(full.checkEvery, 6);
   });
+
+  test('each stage switches on what it is for', () {
+    Map<String, Object?> stage(
+      String count, {
+      required bool trueCount,
+      required String coach,
+      required bool deviations,
+      required String bets,
+      required int check,
+    }) => {
+      'countDisplay': count,
+      'showTrueCount': trueCount,
+      'coach': coach,
+      'coachDeviations': deviations,
+      'betAdvice': bets,
+      'checkEvery': check,
+      'trayInsteadOfNumber': true,
+      'dealSpeed': 1.5,
+    };
+    final expected = {
+      TablePreset.playOnly: stage(
+        'hidden',
+        trueCount: false,
+        coach: 'rightAway',
+        deviations: false,
+        bets: 'off',
+        check: 0,
+      ),
+      TablePreset.followAlong: stage(
+        'always',
+        trueCount: true,
+        coach: 'rightAway',
+        deviations: false,
+        bets: 'before',
+        check: 0,
+      ),
+      TablePreset.count: stage(
+        'peek',
+        trueCount: false,
+        coach: 'rightAway',
+        deviations: false,
+        bets: 'before',
+        check: 3,
+      ),
+      TablePreset.bet: stage(
+        'hidden',
+        trueCount: false,
+        coach: 'rightAway',
+        deviations: false,
+        bets: 'after',
+        check: 4,
+      ),
+      TablePreset.full: stage(
+        'hidden',
+        trueCount: false,
+        coach: 'off',
+        deviations: true,
+        bets: 'off',
+        check: 6,
+      ),
+    };
+    for (final preset in TablePreset.values) {
+      if (preset == TablePreset.custom) continue;
+      expect(
+        TableOptions.forPreset(preset, changed.table).toJson(),
+        expected[preset],
+        reason: preset.name,
+      );
+    }
+  });
 }
