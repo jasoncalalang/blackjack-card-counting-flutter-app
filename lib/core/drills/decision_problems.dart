@@ -216,7 +216,7 @@ class DecisionProblemGenerator {
       for (final e in illustrious18Plays)
         if (level != 1 || starterDeviations.contains((e.total, e.up))) e,
     if (level == 3 || (level >= 4 && rules.lateSurrender)) ...fab4,
-  ].where((e) => e.index(h17: rules.hitSoft17) != null).toList();
+  ];
 
   DecisionProblem _ordinaryProblem(
     DrillLevel level,
@@ -242,7 +242,7 @@ class DecisionProblemGenerator {
     GameRules rules,
     Deviation entry,
   ) {
-    final index = entry.index(h17: rules.hitSoft17)!;
+    final index = entry.index(h17: rules.hitSoft17);
     // With surrender legal, a two-card 16 or 15 would be given up instead.
     final threeCards =
         rules.lateSurrender &&

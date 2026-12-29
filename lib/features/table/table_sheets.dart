@@ -310,7 +310,7 @@ class _Summary extends StatelessWidget {
 
 String _hiLoOnly(CountingSystem system) =>
     'The count-based plays here are for Hi-Lo. With ${system.label} the coach '
-    'uses basic strategy.';
+    'uses basic strategy, and the count only for insurance.';
 
 /// The discard tray, large enough to judge.
 Future<void> showTray(BuildContext context, TableController table) =>

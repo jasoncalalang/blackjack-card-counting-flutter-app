@@ -26,7 +26,8 @@ class StrategyAdvisor {
   const StrategyAdvisor(this.rules);
   final GameRules rules;
 
-  /// [trueCount] is a Hi-Lo true count; null means basic strategy only.
+  /// [trueCount] is a Hi-Lo true count rounded down, as the indices are; null
+  /// means basic strategy only.
   ///
   /// Order: surrender index, basic surrender, split, Illustrious 18, basic.
   /// A pair that basic strategy splits never uses a hard-total deviation.
@@ -72,8 +73,7 @@ class StrategyAdvisor {
       for (final d in plays) {
         if (d.total == key.total &&
             d.up == up &&
-            (d.pair == null || d.pair == key.pair) &&
-            d.index(h17: h17) != null) {
+            (d.pair == null || d.pair == key.pair)) {
           return d;
         }
       }
@@ -86,7 +86,7 @@ class StrategyAdvisor {
     if (legal.contains(PlayerAction.surrender)) {
       final play = find(fab4);
       if (play != null) {
-        if (trueCount >= play.index(h17: h17)!) {
+        if (trueCount >= play.index(h17: h17)) {
           return (PlayerAction.surrender, play);
         }
         // The count says keep the hand, so choose again without surrender.
@@ -99,7 +99,7 @@ class StrategyAdvisor {
     }
     final play = find(illustrious18Plays);
     if (play != null) {
-      final want = trueCount >= play.index(h17: h17)!
+      final want = trueCount >= play.index(h17: h17)
           ? play.atOrAbove
           : play.below;
       if (allowed.contains(want) && want != action) return (want, play);
@@ -120,14 +120,14 @@ class StrategyAdvisor {
     return deviations ? PlayGrade.missedDeviation : PlayGrade.correct;
   }
 
-  /// Hi-Lo: TC >= 3. KO: running >= 3. Other systems or no count: false.
+  /// Compares the count with [insuranceIndexFor]: the true count, rounded
+  /// down, or the running count for KO. No count: false.
   bool takeInsurance({
     required CountingSystem system,
     int? trueCount,
     int? running,
-  }) => switch (system) {
-    CountingSystem.hiLo => trueCount != null && trueCount >= insuranceIndex,
-    CountingSystem.ko => running != null && running >= insuranceIndex,
-    _ => false,
-  };
+  }) {
+    final count = system.usesTrueCount ? trueCount : running;
+    return count != null && count >= insuranceIndexFor(system);
+  }
 }

@@ -47,7 +47,7 @@ BlackjackHand exampleHand(ChartTable table, int row) {
 
 /// 'Stand at true +4 or higher. Below that, hit.'
 String deviationRule(Deviation d, {required bool h17}) =>
-    '${d.atOrAbove.label} at true ${signed(d.index(h17: h17)!)} or higher. '
+    '${d.atOrAbove.label} at true ${signed(d.index(h17: h17))} or higher. '
     'Below that, ${d.below.label.toLowerCase()}.';
 
 /// The Hi-Lo index plays that apply to a cell, one sentence each.
@@ -61,8 +61,7 @@ List<String> cellDeviations(ChartCell cell, GameRules rules) {
   bool applies(Deviation d) =>
       d.total == hand.total &&
       d.up == cell.up &&
-      (d.pair == null || d.pair == hand.pairValue) &&
-      d.index(h17: rules.hitSoft17) != null;
+      (d.pair == null || d.pair == hand.pairValue);
   final surrenders = rules.lateSurrender
       ? fab4.where(applies).toList()
       : const <Deviation>[];

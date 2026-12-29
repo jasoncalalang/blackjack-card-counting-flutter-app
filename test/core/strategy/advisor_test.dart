@@ -100,7 +100,9 @@ void main() {
       ('7s 6h 7d', 6, _late, 4, false, _s),
       ('6s 5h', 11, _all, 0, false, _h),
       ('6s 5h', 11, _all, 1, false, _d),
-      ('6s 5h', 11, _all, -5, true, _d),
+      ('6s 5h', 11, _all, -1, true, _d),
+      ('6s 5h', 11, _all, -2, true, _h),
+      ('6s 5h', 11, _all, -4, true, _h),
       ('5s 3h 3d', 11, _late, 1, false, _h),
       ('Ts 2h', 6, _all, -2, false, _h),
       ('Ts 2h', 6, _all, -2, true, _s),
@@ -135,12 +137,7 @@ void main() {
     for (final d in [...illustrious18Plays, ...fab4]) {
       final (s17, h17) = computedCrossings[d.id]!;
       expect(d.index(h17: false), closeTo(s17, 0.7), reason: d.id);
-      if (d.id == '11vA') {
-        expect(d.index(h17: true), isNull);
-        expect(h17, isNegative); // already right at a count of zero
-      } else {
-        expect(d.index(h17: true), closeTo(h17, 0.7), reason: d.id);
-      }
+      expect(d.index(h17: true), closeTo(h17, 0.7), reason: d.id);
     }
   });
 
@@ -150,7 +147,7 @@ void main() {
         for (final d in [...illustrious18Plays, ...fab4])
           if (d.indexS17 != d.indexH17) d.id: d.indexH17,
       },
-      {'11vA': null, '10vA': 3, '12v6': -3, 'R15vA': -1},
+      {'11vA': -1, '10vA': 3, '12v6': -3, 'R15vA': -1},
     );
   });
 
@@ -162,7 +159,6 @@ void main() {
       ]) {
         for (final d in plays) {
           final index = d.index(h17: h17);
-          if (index == null) continue;
           for (final tc in [index - 3, index - 1, index, index + 3]) {
             final advice = _advise(_cardsFor(d), d.up, legal, tc: tc, h17: h17);
             final want = tc >= index ? d.atOrAbove : d.below;
@@ -290,6 +286,22 @@ void main() {
     expect(grade(basic, _h, true), PlayGrade.correct);
   });
 
+  test('insurance indices match the tens left at that count', () {
+    // At a true count of x, a deck of 52 is short of each rank in proportion
+    // to its tag, so its tens number 16 + 32x / (sum of squared tags) for a
+    // tag of -2, half that for -1. Insurance needs a third of the cards.
+    for (final s in CountingSystem.values.where((s) => s.usesTrueCount)) {
+      final squares = PlayingCard.deck()
+          .map((c) => s.tag(c.rank) * s.tag(c.rank))
+          .reduce((a, b) => a + b);
+      double tens(double x) => 16 - 16 * x * s.tag(Rank.ten) / squares;
+      final index = insuranceIndexFor(s);
+      // Rounded down, a count of n means about n + a half.
+      expect(tens(index + 0.5), greaterThan(52 / 3), reason: s.label);
+      expect(tens(index - 0.5), lessThan(52 / 3), reason: s.label);
+    }
+  });
+
   test('insurance', () {
     const advisor = StrategyAdvisor(GameRules());
     bool take(CountingSystem s, {int? tc, int? rc}) =>
@@ -300,12 +312,14 @@ void main() {
     expect(take(CountingSystem.ko, rc: 2, tc: 9), isFalse);
     expect(take(CountingSystem.ko, rc: 3), isTrue);
     expect(take(CountingSystem.ko), isFalse);
-    for (final s in [
-      CountingSystem.hiOptI,
-      CountingSystem.omegaII,
-      CountingSystem.zen,
+    for (final (s, index) in [
+      (CountingSystem.hiOptI, 3),
+      (CountingSystem.omegaII, 5),
+      (CountingSystem.zen, 5),
     ]) {
-      expect(take(s, tc: 10, rc: 30), isFalse);
+      expect(take(s, tc: index - 1, rc: 30), isFalse, reason: s.label);
+      expect(take(s, tc: index), isTrue, reason: s.label);
+      expect(take(s, rc: 30), isFalse, reason: s.label);
     }
   });
 }

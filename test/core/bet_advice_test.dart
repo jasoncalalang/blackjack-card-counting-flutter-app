@@ -40,8 +40,30 @@ void main() {
     const sixToFive = GameRules(payout: BlackjackPayout.sixToFive);
     expect(_hiLo(0, rules: sixToFive).approxEdge, closeTo(-0.019, 1e-9));
     expect(_hiLo(2, rules: sixToFive).approxEdge, closeTo(-0.009, 1e-9));
-    expect(_hiLo(2, rules: sixToFive).reason, contains('6:5'));
-    expect(_hiLo(5, rules: sixToFive).reason, isNot(contains('6:5')));
+  });
+
+  test('6:5 needs three more true counts before a raise', () {
+    const sixToFive = GameRules(payout: BlackjackPayout.sixToFive);
+    for (final (tc, units) in [
+      (2, 1), (3, 1), (4, 1), (5, 2), (6, 4), (7, 6), (8, 8), //
+    ]) {
+      final advice = _hiLo(tc, rules: sixToFive);
+      expect(advice.units, units, reason: 'true $tc');
+      if (units > 1) expect(advice.approxEdge, greaterThan(0));
+      expect(advice.caution, contains('6:5'));
+      expect(advice.caution, contains('+5'));
+    }
+    expect(_hiLo(5).caution, isNull);
+
+    BetAdvice ko(int running) => adviseBet(
+      system: CountingSystem.ko,
+      rules: sixToFive,
+      running: running,
+    );
+    expect(ko(3).units, 1);
+    expect(ko(4).units, 2);
+    expect(ko(4 + 2 * 6).units, 8);
+    expect(ko(4).caution, contains('6:5'));
   });
 
   test('other balanced systems are scaled to Hi-Lo', () {

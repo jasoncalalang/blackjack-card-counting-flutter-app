@@ -38,6 +38,14 @@ class RoundEngine {
   /// round is settled.
   Cents get bankroll => _bankroll;
 
+  /// Fresh chips. Only between hands, when no stake is out.
+  void replaceBankroll(Cents bankroll) {
+    if (_phase != RoundPhase.betting && _phase != RoundPhase.settled) {
+      throw StateError('A bet is on the table');
+    }
+    _bankroll = bankroll;
+  }
+
   /// In table order. A split puts the new hand straight after the one it came
   /// from, so the hands behind it move up by one index.
   List<PlayerHandState> get hands => List.unmodifiable(_hands);

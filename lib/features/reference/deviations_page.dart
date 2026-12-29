@@ -60,13 +60,10 @@ class _DeviationsPageState extends State<DeviationsPage> {
     final s = d.indexS17, h = d.indexH17;
     return _PlayRow(
       hand: d.handLabel,
-      rule: d.index(h17: h17) == null
-          ? '$basic at any count. With ${h17 ? 'H17' : 'S17'} this is basic strategy.'
-          : deviationRule(d, h17: h17),
+      rule: deviationRule(d, h17: h17),
       detail: [
         'Basic: ${basic.toLowerCase()}',
-        if (s != h)
-          'S17: ${s == null ? 'any count' : signed(s)}, H17: ${h == null ? 'any count' : signed(h)}',
+        if (s != h) 'S17: ${signed(s)}, H17: ${signed(h)}',
       ].join('. '),
     );
   }

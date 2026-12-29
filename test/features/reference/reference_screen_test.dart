@@ -192,7 +192,10 @@ void main() {
         startsWith('If you cannot surrender: Stand at true +5'),
       );
       expect(plays('h11v11', base).single, startsWith('Double at true +1'));
-      expect(plays('h11v11', const GameRules(hitSoft17: true)), isEmpty);
+      expect(
+        plays('h11v11', const GameRules(hitSoft17: true)).single,
+        startsWith('Double at true \u22121'),
+      );
     });
   });
 
@@ -242,7 +245,7 @@ void main() {
         ),
       );
       expect(
-        find.text('Double at any count. With H17 this is basic strategy.'),
+        find.text('Double at true \u22121 or higher. Below that, hit.'),
         findsOneWidget,
       );
       expect(

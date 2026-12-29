@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:ace_count/core/app_settings.dart';
+import 'package:ace_count/core/engine/round_events.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 import 'package:ace_count/features/table/table_actions.dart';
@@ -41,6 +42,14 @@ class _TablePageState extends State<TablePage> {
   late final AppLifecycleListener _lifecycle;
   final _keys = FocusNode(debugLabel: 'Practice table');
   bool _ready = false, _flowing = false;
+
+  /// Runs for a moment after the buttons change, so that the second half of a
+  /// double tap cannot play whatever took their place.
+  Timer? _settling;
+  static const _settleTime = Duration(milliseconds: 350);
+  late (RoundPhase, int, bool) _shown;
+  (RoundPhase, int, bool) get _buttons =>
+      (_table.phase, _table.spokenId, _table.busy);
   int _heard = 0;
 
   @override
@@ -67,6 +76,8 @@ class _TablePageState extends State<TablePage> {
               createShoe: createShoe,
             );
       _table.addListener(_speak);
+      _table.addListener(_settle);
+      _shown = _buttons;
       _services.settings.addListener(_settingsChanged);
       _lifecycle = AppLifecycleListener(
         onHide: () => _table.setPaused(true),
@@ -80,6 +91,7 @@ class _TablePageState extends State<TablePage> {
   void dispose() {
     _services.settings.removeListener(_settingsChanged);
     _lifecycle.dispose();
+    _settling?.cancel();
     _table.dispose();
     _keys.dispose();
     super.dispose();
@@ -101,13 +113,27 @@ class _TablePageState extends State<TablePage> {
 
   // Player input.
 
+  bool get _ignoring => _settling?.isActive ?? false;
+
+  void _settle() {
+    if (_buttons == _shown) return;
+    _shown = _buttons;
+    _settling?.cancel();
+    _settling = Timer(_settleTime, () {});
+  }
+
+  void _deal() {
+    if (!_ignoring) _table.deal();
+  }
+
   void _act(PlayerAction action) {
-    if (!_table.legalActions.contains(action)) return;
+    if (_ignoring || !_table.legalActions.contains(action)) return;
     _table.act(action);
     _feel();
   }
 
   void _insure(bool take) {
+    if (_ignoring) return;
     _table.resolveInsurance(take: take);
     _feel();
   }
@@ -126,7 +152,7 @@ class _TablePageState extends State<TablePage> {
   /// Count check, then the shuffle and its summary, then the same bet again.
   /// After a shuffle the learner chooses the bet, since the count is new.
   Future<void> _next({required bool deal}) async {
-    if (_flowing || !_table.showsResult) return;
+    if (_flowing || _ignoring || !_table.showsResult) return;
     _flowing = true;
     try {
       if (_table.checkDue) {
@@ -232,7 +258,7 @@ class _TablePageState extends State<TablePage> {
       } else if (_table.showsResult) {
         unawaited(_next(deal: true));
       } else {
-        _table.deal();
+        _deal();
       }
       return KeyEventResult.handled;
     }
@@ -286,6 +312,7 @@ class _TablePageState extends State<TablePage> {
         preset: widget.preset,
         onAction: _act,
         onInsurance: _insure,
+        onDeal: _deal,
         onNext: () => _next(deal: true),
         onChangeBet: () => _next(deal: false),
         onResetChips: _resetChips,

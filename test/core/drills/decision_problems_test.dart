@@ -25,7 +25,7 @@ const _published = <String, (int?, int?, PlayerAction, PlayerAction)>{
   'h10v10': (4, 4, PlayerAction.doubleDown, PlayerAction.hit),
   'h12v3': (2, 2, PlayerAction.stand, PlayerAction.hit),
   'h12v2': (3, 3, PlayerAction.stand, PlayerAction.hit),
-  'h11v11': (1, null, PlayerAction.doubleDown, PlayerAction.hit),
+  'h11v11': (1, -1, PlayerAction.doubleDown, PlayerAction.hit),
   'h9v2': (1, 1, PlayerAction.doubleDown, PlayerAction.hit),
   'h10v11': (4, 3, PlayerAction.doubleDown, PlayerAction.hit),
   'h9v7': (3, 3, PlayerAction.doubleDown, PlayerAction.hit),
@@ -240,7 +240,7 @@ void main() {
             sides.putIfAbsent(id, () => {}).add(above);
           }
 
-          final illustrious = _published.length - (h17 ? 1 : 0) + 1;
+          final illustrious = _published.length + 1;
           expect(
             sides,
             hasLength(switch (n) {

@@ -110,8 +110,11 @@ class TableController extends ChangeNotifier {
     this._createShoe = _newShoe,
   }) : _settings = settings,
        _rules = settings.rules,
-       _system = settings.system {
+       _system = settings.system,
+       _chipResets = _stats.chipResets,
+       _clears = _stats.clears {
     _startShoe(_stats.table.bankroll);
+    _stats.addListener(_statsChanged);
   }
 
   final StatsStore _stats;
@@ -140,6 +143,9 @@ class TableController extends ChangeNotifier {
   Cents _bankroll = 0;
   Cents _roundNet = 0;
   ({bool taken, Cents net})? _insurance;
+
+  int _chipResets, _clears; // the resets seen so far
+  bool _freshChips = false; // waiting for the hand in play to end
 
   int _betUnits = 1;
   bool _shuffled = false, _peeking = false, _checking = false;
@@ -201,6 +207,22 @@ class TableController extends ChangeNotifier {
           estimate: _settings.estimate,
         )
       : null;
+
+  /// The count for index plays, which are defined for rounding down whatever
+  /// the learner's own rounding is.
+  int? get playCount => _system.usesTrueCount
+      ? trueCount(
+          running: running,
+          cardsRemaining: _remaining,
+          estimate: _settings.estimate,
+        )
+      : null;
+
+  /// 'The true count is −2', and how it was rounded when the count on screen
+  /// says something else.
+  String get _playCountText =>
+      'The true count is ${signed(playCount!)}'
+      '${playCount == trueCountNow ? '' : ', rounded down as index plays need'}.';
   bool get peeking => _peeking;
   bool get checking => _checking;
   bool get countVisible =>
@@ -286,6 +308,29 @@ class TableController extends ChangeNotifier {
       _startShoe(_engine.bankroll);
     }
     notifyListeners();
+  }
+
+  /// Chips and statistics can be reset in Settings while the table is open.
+  void _statsChanged() {
+    if (_clears != _stats.clears) {
+      _clears = _stats.clears;
+      _log = ShoeLog();
+      _lastShoe = null;
+    }
+    if (_chipResets == _stats.chipResets) return;
+    _chipResets = _stats.chipResets;
+    if (midHand) {
+      _freshChips = true;
+    } else {
+      _takeFreshChips();
+      if (!busy) _bankroll = _engine.bankroll;
+    }
+    notifyListeners();
+  }
+
+  void _takeFreshChips() {
+    _freshChips = false;
+    _engine.replaceBankroll(_stats.table.bankroll);
   }
 
   /// Ends this shoe early. Only between hands.
@@ -381,7 +426,11 @@ class TableController extends ChangeNotifier {
         title: 'Close enough',
         message: words,
       ),
-      BetGrade.off => TableNote(good: false, title: 'Bet size', message: words),
+      BetGrade.off => TableNote(
+        good: false,
+        title: 'Bet size',
+        message: [words, ?advice.caution].join(' '),
+      ),
     };
   }
 
@@ -405,7 +454,7 @@ class TableController extends ChangeNotifier {
           _log.cells.add(cell);
         }
       }
-      final count = byCount ? 'at true ${signed(trueCountNow!)}, ' : '';
+      final count = byCount ? 'at true ${signed(playCount!)}, ' : '';
       _judge(
         right: false,
         slip:
@@ -415,7 +464,7 @@ class TableController extends ChangeNotifier {
             ? (missed ? 'Missed deviation' : 'Not quite')
             : 'Basic strategy says ${advice.action.label.toLowerCase()}',
         message: byCount
-            ? 'The true count is ${signed(trueCountNow!)}. ${advice.reason}'
+            ? '$_playCountText ${advice.reason}'
             : '$where. ${advice.reason}',
       );
     } else {
@@ -432,7 +481,7 @@ class TableController extends ChangeNotifier {
       hand: hand,
       dealerUp: up,
       legal: legal,
-      trueCount: hiLo ? trueCountNow : null,
+      trueCount: hiLo ? playCount : null,
     );
     if (deviationsApply || counted.deviation == null) return counted;
     final basic = _advisor.advise(hand: hand, dealerUp: up, legal: legal);
@@ -450,43 +499,42 @@ class TableController extends ChangeNotifier {
     final worthIt = _insuranceWorthIt;
     // Without index plays, always declining is right as well.
     final right = take == worthIt || (!take && !_options.coachDeviations);
-    if (right) {
+    if (!canInsure) {
+      // Too few chips to insure leaves nothing to decide, so nothing to score.
+      _note = null;
+      _lastPlayRight = null;
+      _hinted = false;
+    } else if (right) {
       _judge(right: true);
     } else {
-      final reason = _insuranceReason;
+      if (!_hinted && worthIt) _log.missedDeviations++;
       _judge(
         right: false,
         slip: take ? 'Insurance: decline' : 'Insurance: take it',
         title: take ? 'Decline insurance here' : 'Insurance was worth it',
-        message: reason,
+        message: _insuranceReason,
       );
-      if (!_hinted && worthIt) _log.missedDeviations++;
     }
     _run(_engine.resolveInsurance(take: take));
   }
 
   bool get _insuranceWorthIt => _advisor.takeInsurance(
     system: _system,
-    trueCount: trueCountNow,
+    trueCount: playCount,
     running: running,
   );
 
-  /// 'true +3 or higher', or null for systems without an index here.
-  String? get insuranceThreshold => switch (_system) {
-    CountingSystem.hiLo => 'true ${signed(insuranceIndex)} or higher',
-    CountingSystem.ko => 'running ${signed(insuranceIndex)} or higher',
-    _ => null,
-  };
+  /// 'true +3 or higher', for the system in use.
+  String get insuranceThreshold =>
+      '${_system.usesTrueCount ? 'true' : 'running'} '
+      '${signed(insuranceIndexFor(_system))} or higher';
 
   String get _insuranceReason {
-    final threshold = insuranceThreshold;
-    if (threshold == null || !gradesBets) {
-      return 'Basic strategy never takes insurance.';
-    }
-    final now = _system == CountingSystem.ko
-        ? 'running ${signed(running)}'
-        : 'true ${signed(trueCountNow!)}';
-    return 'It is worth taking at $threshold. The count is $now.';
+    if (!gradesBets) return 'Basic strategy never takes insurance.';
+    final now = _system.usesTrueCount
+        ? 'true ${signed(playCount!)}'
+        : 'running ${signed(running)}';
+    return 'It is worth taking at $insuranceThreshold. The count is $now.';
   }
 
   void _judge({
@@ -524,13 +572,16 @@ class TableController extends ChangeNotifier {
     if (!_hinted) _log.hints++;
     _hinted = true;
     if (phase == RoundPhase.insurance) {
-      final take = _options.coachDeviations && _insuranceWorthIt;
+      final worthIt = _options.coachDeviations && _insuranceWorthIt;
+      final take = worthIt && canInsure;
       _note = TableNote(
         good: true,
         title: take ? 'Hint: insure' : 'Hint: no insurance',
-        message: _options.coachDeviations
-            ? _insuranceReason
-            : 'Basic strategy never takes insurance.',
+        message: !_options.coachDeviations
+            ? 'Basic strategy never takes insurance.'
+            : worthIt && !take
+            ? '$_insuranceReason You do not have the chips for it now.'
+            : _insuranceReason,
       );
     } else {
       final advice = _advice(
@@ -593,13 +644,7 @@ class TableController extends ChangeNotifier {
   /// Fresh practice chips; the shoe and the count carry on.
   void resetChips() {
     if (busy || phase != RoundPhase.betting) return;
-    _stats.resetBankroll();
-    _engine = RoundEngine(
-      rules: _rules,
-      shoe: _engine.shoe,
-      bankroll: startingBankroll,
-    );
-    _bankroll = startingBankroll;
+    _stats.resetBankroll(); // comes back through _statsChanged
     _betUnits = 1;
     notifyListeners();
   }
@@ -679,6 +724,7 @@ class TableController extends ChangeNotifier {
     _sinceCheck++;
     final net = _engine.hands.fold(0, (sum, h) => sum + (h.net ?? 0));
     _log.net += net;
+    if (_freshChips) _takeFreshChips();
     _stats.addRound(
       hands: _engine.hands.length,
       decisions: _decisions,
@@ -880,6 +926,7 @@ class TableController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _stats.removeListener(_statsChanged);
     super.dispose();
   }
 }

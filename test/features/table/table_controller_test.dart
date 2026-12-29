@@ -4,6 +4,7 @@ import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/engine/round_events.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
+import 'package:ace_count/features/table/table_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'table_support.dart';
@@ -254,6 +255,125 @@ void main() {
       expect(table.phase, RoundPhase.playerTurn);
     });
   });
+
+  test('insurance follows the count of every system', () async {
+    for (final (system, index) in [
+      (CountingSystem.hiLo, 3),
+      (CountingSystem.hiOptI, 3),
+      (CountingSystem.omegaII, 5),
+      (CountingSystem.zen, 5),
+    ]) {
+      final (table, _) = await newTable(
+        'Tc Ad 9h 7s',
+        settings: AppSettings(system: system),
+      );
+      expect(table.insuranceThreshold, 'true +$index or higher');
+    }
+  });
+
+  group('insurance without the chips or with a hint', () {
+    /// A push that leaves only low cards behind, then an ace for the dealer.
+    Future<TableController> offered({
+      Cents bankroll = 100000,
+      bool hint = false,
+    }) async {
+      const cards = '5c 5d 6c 6d 5h 4c 5s 4d Tc Ad 9h 7s';
+      final (table, _) = await newTable(
+        cards,
+        shoe: stacked(cards, size: 52),
+        settings: const AppSettings(rules: GameRules(decks: 1)),
+        options: const TableOptions(coachDeviations: true),
+        bankroll: bankroll,
+      );
+      table.deal();
+      table
+        ..act(PlayerAction.hit)
+        ..act(PlayerAction.hit)
+        ..act(PlayerAction.stand);
+      expect(table.bankroll, bankroll);
+      table.nextRound();
+      table.deal();
+      expect(table.phase, RoundPhase.insurance);
+      expect(table.playCount, greaterThanOrEqualTo(3));
+      if (hint) table.hint();
+      return table;
+    }
+
+    test('declining what you cannot afford is not scored', () async {
+      final table = await offered(bankroll: 1000, hint: false);
+      expect(table.canInsure, isFalse);
+      final before = table.log.decisions;
+      table.resolveInsurance(take: false);
+      expect(table.note, isNull);
+      expect(table.log.decisions, before);
+      expect(table.log.missedDeviations, 0);
+    });
+
+    test('the hint does not suggest what you cannot afford', () async {
+      final table = await offered(bankroll: 1000, hint: true);
+      expect(table.note!.title, 'Hint: no insurance');
+    });
+
+    test('a hinted refusal is no missed deviation', () async {
+      final hinted = await offered(hint: true);
+      expect(hinted.note!.title, 'Hint: insure');
+      hinted.resolveInsurance(take: false);
+      expect(hinted.log.missedDeviations, 0);
+      final alone = await offered();
+      alone.resolveInsurance(take: false);
+      expect(alone.log.missedDeviations, 1);
+    });
+  });
+
+  group('resets from Settings while the table is open', () {
+    test('between hands', () async {
+      final (table, services) = await newTable('Tc Td 9h Ts', bankroll: 5000);
+      await services.stats.resetBankroll();
+      expect(table.bankroll, startingBankroll);
+      table.deal();
+      table.act(PlayerAction.stand);
+      expect(services.stats.table.bankroll, startingBankroll - 1000);
+    });
+
+    test('in the middle of a hand the hand ends first', () async {
+      final (table, services) = await newTable('Tc Td 9h Ts', bankroll: 5000);
+      table.deal();
+      await services.stats.resetBankroll();
+      table.act(PlayerAction.stand);
+      expect(services.stats.table.bankroll, startingBankroll);
+      expect(table.bankroll, startingBankroll);
+      table.nextRound();
+      expect(table.canDeal, isTrue);
+    });
+
+    test('statistics start again, with this shoe', () async {
+      final (table, services) = await newTable('Tc Td 9h Ts 8c 8d 8h 8s');
+      table.deal();
+      table.act(PlayerAction.stand);
+      await services.stats.clear();
+      expect(table.log.decisions, 0);
+      expect(services.stats.table.rounds, 0);
+      expect(table.bankroll, startingBankroll);
+    });
+  });
+
+  test(
+    'index plays use the count rounded down, whatever the setting',
+    () async {
+      // 16 against 10 with the count just below zero: truncating gives 0, but
+      // the index of 0 is not reached.
+      final (table, _) = await newTable(
+        'Tc Td 6h 9s 5c',
+        settings: const AppSettings(rounding: TrueCountRounding.truncate),
+        options: const TableOptions(coachDeviations: true),
+      );
+      table.deal();
+      expect(table.trueCountNow, 0);
+      expect(table.playCount, -1);
+      table.act(PlayerAction.hit);
+      expect(table.lastPlayRight, isTrue);
+    },
+  );
 
   group('bets', () {
     test('are graded on the count before the deal', () async {

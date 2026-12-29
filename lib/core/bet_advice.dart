@@ -7,11 +7,15 @@ class BetAdvice {
     required this.reason,
     this.approxEdge,
     this.approximate = false,
+    this.caution,
   });
   final int units;
   final String reason;
   final double? approxEdge; // fraction; UI labels it 'rough estimate'
   final bool approximate; // true for KO and level-2 scaling; UI says so
+
+  /// Set when the rules move the ramp. Says nothing about the count now.
+  final String? caution;
 }
 
 enum BetGrade { right, fine, off } // exact, one ramp step either side, further
@@ -19,8 +23,13 @@ enum BetGrade { right, fine, off } // exact, one ramp step either side, further
 /// KO running count where the player is about level. 4 decks is interpolated.
 const Map<int, int> _koKeyCount = {1: 2, 2: 1, 4: -1, 6: -4, 8: -6};
 
-/// KO running count from which the largest bet is right.
+/// KO running count from which the largest bet is right. A KO count of +4 is
+/// always a true count of about +4.
 const int _koTop = 4;
+
+/// Paying 6:5 costs about 1.4%, close to three true counts, so every bet on
+/// the ramp comes that much later.
+const int _sixToFiveShift = 3;
 
 /// Units to bet on the count before the deal. A guide for practice, not a
 /// promise of profit. With no count given, the smallest bet.
@@ -42,8 +51,15 @@ BetAdvice adviseBet({
     );
   }
   int cap(int units) => units.clamp(1, maxUnits < 1 ? 1 : maxUnits);
+  final sixToFive = rules.payout == BlackjackPayout.sixToFive;
   if (ko) {
-    final key = _koKeyCount[rules.decks] ?? 4 - rules.decks;
+    // At 6:5 the player is level near true +4, which is +4 in KO, and needs
+    // about four more true counts for the top bet, here half a shoe deep.
+    final key = sixToFive
+        ? _koTop
+        : _koKeyCount[rules.decks] ?? 4 - rules.decks;
+    final top = sixToFive ? _koTop + 2 * rules.decks : _koTop;
+    final caution = sixToFive ? _caution('running ${signed(key)}') : null;
     if (count < key) {
       return BetAdvice(
         units: 1,
@@ -51,40 +67,46 @@ BetAdvice adviseBet({
             'Running ${signed(count)} is below the key count of '
             '${signed(key)}, so make the smallest bet.',
         approximate: true,
+        caution: caution,
       );
     }
-    final units = count >= _koTop
+    final units = count >= top
         ? cap(betRamp.last)
-        : cap(betRamp[1 + (count - key) * 3 ~/ (_koTop - key)]);
+        : cap(betRamp[1 + (count - key) * 3 ~/ (top - key)]);
     return BetAdvice(
       units: units,
       reason:
           'Running ${signed(count)} is at or above the key count of '
           '${signed(key)}, so bet ${_units(units)}.',
       approximate: true,
+      caution: caution,
     );
   }
   // Tenths keep the division in whole numbers.
   final scaled = count * 10, scale = (system.hiLoScale * 10).round();
   final t = (scaled - scaled % scale) ~/ scale;
-  final units = t <= 1 ? 1 : cap(2 * (t - 1));
-  final sixToFive = rules.payout == BlackjackPayout.sixToFive;
-  // In tenths of a percent, so the comparison below is exact.
+  final level = 1 + (sixToFive ? _sixToFiveShift : 0);
+  final units = t <= level ? 1 : cap(2 * (t - level));
+  // In tenths of a percent.
   final edge = 5 * t - 5 - (sixToFive ? 14 : 0);
-  final stillBehind = sixToFive && edge < 0
-      ? ' With 6:5 blackjack the house is still ahead at this count.'
-      : '';
   return BetAdvice(
     units: units,
-    reason: t <= 1
+    reason: t <= level
         ? 'At true ${signed(count)} you have no clear edge, so make the '
               'smallest bet.'
         : 'At true ${signed(count)} the shoe is rich in high cards, so bet '
-              '${_units(units)}.$stillBehind',
+              '${_units(units)}.',
     approxEdge: edge / 1000,
     approximate: approximate,
+    // The count from which this system's ramp leaves the smallest bet.
+    caution: sixToFive
+        ? _caution('true ${signed((scale * (level + 1) / 10).ceil())}')
+        : null,
   );
 }
+
+String _caution(String from) =>
+    'Blackjack pays 6:5 here, so raise your bet only from $from.';
 
 String _units(int units) => units == 1 ? '1 unit' : '$units units';
 

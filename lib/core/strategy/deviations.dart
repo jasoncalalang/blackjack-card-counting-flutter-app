@@ -1,6 +1,17 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 
+/// Take insurance at this Hi-Lo true count or higher.
 const int insuranceIndex = 3;
+
+/// The same for each system: a true count rounded down, or the running count
+/// for KO. Above it, more than a third of the cards left are tens.
+int insuranceIndexFor(CountingSystem system) => switch (system) {
+  CountingSystem.hiLo ||
+  CountingSystem.ko ||
+  CountingSystem.hiOptI => insuranceIndex,
+  CountingSystem.omegaII || CountingSystem.zen => 5,
+};
 
 class Deviation {
   const Deviation(
@@ -14,10 +25,10 @@ class Deviation {
     this.pair,
   });
   final String id;
-  final int total, up;
-  final int? indexS17, indexH17, pair; // null index: plain basic strategy there
+  final int total, up, indexS17, indexH17;
+  final int? pair;
   final PlayerAction atOrAbove, below;
-  int? index({required bool h17}) => h17 ? indexH17 : indexS17;
+  int index({required bool h17}) => h17 ? indexH17 : indexS17;
   String get handLabel =>
       '${pair == null ? total : '${_name(pair!)},${_name(pair!)}'} vs ${_name(up)}';
 
@@ -41,7 +52,7 @@ List<Deviation> get illustrious18Plays => const [
   Deviation('10vT', 10, 10, 4, 4, _double, _hit),
   Deviation('12v3', 12, 3, 2, 2, _stand, _hit),
   Deviation('12v2', 12, 2, 3, 3, _stand, _hit),
-  Deviation('11vA', 11, 11, 1, null, _double, _hit),
+  Deviation('11vA', 11, 11, 1, -1, _double, _hit),
   Deviation('9v2', 9, 2, 1, 1, _double, _hit),
   Deviation('10vA', 10, 11, 4, 3, _double, _hit),
   Deviation('9v7', 9, 7, 3, 3, _double, _hit),

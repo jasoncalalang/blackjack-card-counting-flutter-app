@@ -59,6 +59,47 @@ void main() {
     expect(find.text('You 6 \u00b7 bet 20'), findsOneWidget);
   });
 
+  testWidgets('a double tap acts once', (t) async {
+    // After one hit the hand is 11: a second tap must not hit again.
+    final services = await pumpScreen(
+      t,
+      TablePage(createShoe: stacked('2c 6d 4h Ts 5c 2d 3c 4c')),
+    );
+    await press(t, 'Deal');
+    final hit = t.getCenter(find.text('Hit'));
+    await t.tapAt(hit);
+    await t.pump(const Duration(milliseconds: 80));
+    await t.tapAt(hit);
+    await settle(t);
+    expect(find.textContaining('You 11'), findsOneWidget);
+
+    // The end of the hand puts Next hand under the finger.
+    final stand = t.getCenter(find.text('Stand'));
+    await t.tapAt(stand);
+    while (find.text('Next hand').evaluate().isEmpty) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await t.tap(find.text('Next hand'));
+    await settle(t);
+    expect(find.text('Next hand'), findsOneWidget);
+    expect(services.stats.table.rounds, 1);
+  });
+
+  testWidgets('6:5 says why the bet stays small', (t) async {
+    await pumpScreen(
+      t,
+      TablePage(
+        preset: TablePreset.followAlong,
+        createShoe: stacked('Tc Td 9h 9s'),
+      ),
+      settings: const AppSettings(
+        rules: GameRules(payout: BlackjackPayout.sixToFive),
+      ),
+    );
+    expect(find.textContaining('Blackjack pays 6:5 here'), findsOneWidget);
+    expect(find.textContaining('against you at this count'), findsOneWidget);
+  });
+
   testWidgets('change bet stops at the bet', (t) async {
     await pumpScreen(t, TablePage(createShoe: stacked('Ac 5d Kh 9s')));
     await press(t, 'Deal');

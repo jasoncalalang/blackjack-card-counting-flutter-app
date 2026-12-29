@@ -57,13 +57,23 @@ String _standReason(HandKey key, int up) {
   return 'The dealer is weak, so let the dealer take the risk of busting.';
 }
 
+/// '15 against 10: stand at true +4 or higher, otherwise hit.'
+String indexRule(Deviation play, {required bool h17}) {
+  final pair = play.pair;
+  final hand = pair == null ? '${play.total}' : 'Pair of ${pair}s';
+  return '$hand against ${play.up == 11 ? 'ace' : play.up}: '
+      '${play.atOrAbove.label.toLowerCase()} at true '
+      '${signed(play.index(h17: h17))} or higher, otherwise '
+      '${play.below.label.toLowerCase()}.';
+}
+
 /// 'At true +4 or higher, stand on 15 against 10.'
 String deviationReason(
   Deviation play,
   PlayerAction action, {
   required bool h17,
 }) {
-  final index = signed(play.index(h17: h17)!);
+  final index = signed(play.index(h17: h17));
   final pair = play.pair;
   final hand = pair == null
       ? '${play.total}'

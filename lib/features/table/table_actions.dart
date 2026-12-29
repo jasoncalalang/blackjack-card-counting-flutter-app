@@ -20,6 +20,7 @@ class TableActions extends StatelessWidget {
     required this.preset,
     required this.onAction,
     required this.onInsurance,
+    required this.onDeal,
     required this.onNext,
     required this.onChangeBet,
     required this.onResetChips,
@@ -30,7 +31,7 @@ class TableActions extends StatelessWidget {
   final TablePreset preset;
   final ValueChanged<PlayerAction> onAction;
   final ValueChanged<bool> onInsurance;
-  final VoidCallback onNext, onChangeBet, onResetChips;
+  final VoidCallback onDeal, onNext, onChangeBet, onResetChips;
 
   @override
   Widget build(BuildContext context) {
@@ -201,10 +202,19 @@ class TableActions extends StatelessWidget {
         if (advice != null)
           Padding(
             padding: const EdgeInsets.only(top: Space.s),
-            child: _line(_suggestion(advice)),
+            child: Column(
+              children: [
+                _line(_suggestion(advice)),
+                // The edge would give away a count the learner is keeping.
+                if (advice.approxEdge case final edge? when table.countVisible)
+                  _line(_edge(edge), style: text.bodySmall),
+                if (advice.caution case final caution?)
+                  _line(caution, style: text.bodySmall),
+              ],
+            ),
           ),
       ],
-      [_filled(context, 'Deal', table.canDeal ? table.deal : null)],
+      [_filled(context, 'Deal', table.canDeal ? onDeal : null)],
     );
   }
 
@@ -217,6 +227,10 @@ class TableActions extends StatelessWidget {
       'Count suggests ${advice.approximate ? 'about ' : ''}'
       '${plural(advice.units, 'unit')}';
 
+  static String _edge(double edge) =>
+      'Roughly ${(edge.abs() * 100).toStringAsFixed(1)}% '
+      '${edge < 0 ? 'against' : 'for'} you at this count';
+
   String? get _intro => switch (preset) {
     TablePreset.playOnly =>
       'Play some hands. The coach speaks up when a play '
@@ -225,15 +239,16 @@ class TableActions extends StatelessWidget {
     TablePreset.count =>
       'Keep the running count yourself. Peek if you lose it.',
     TablePreset.bet => 'Keep the count and size each bet from it.',
-    TablePreset.full => 'No help until the shoe ends.',
+    TablePreset.full =>
+      'No help until the shoe ends, only a count check every '
+          'few rounds.',
     TablePreset.custom => null,
   };
 
   (List<Widget>, List<Widget>) _insurance(BuildContext context) {
     final stake = formatChips(table.insuranceStake);
     final threshold = table.insuranceThreshold;
-    final showIndex =
-        table.options.countDisplay == CountDisplay.always && threshold != null;
+    final showIndex = table.options.countDisplay == CountDisplay.always;
     return (
       [
         _line('Dealer shows an ace. Insurance?', style: text.titleMedium),
@@ -277,8 +292,8 @@ class TableActions extends StatelessWidget {
   }
 }
 
-/// 1, 2, 4, 6 and 8 units. The suggested one gets a thick outline and a word,
-/// and is never chosen for the learner.
+/// 1, 2, 4, 6 and 8 units. The chosen one is filled. The suggested one only
+/// gets a brighter outline and a word, and is never chosen for the learner.
 class _QuickPicks extends StatelessWidget {
   const _QuickPicks({
     required this.table,
@@ -319,13 +334,12 @@ class _QuickPicks extends StatelessWidget {
         style: tableOutlinedStyle(context).copyWith(
           minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
           padding: const WidgetStatePropertyAll(EdgeInsets.all(Space.xs)),
-          backgroundColor: chosen
-              ? WidgetStatePropertyAll(c.tableRaised)
-              : null,
-          side: suggested || chosen
-              ? WidgetStatePropertyAll(
-                  BorderSide(color: c.onTable, width: suggested ? 3 : 1),
-                )
+          backgroundColor: chosen ? WidgetStatePropertyAll(c.onTable) : null,
+          foregroundColor: chosen ? WidgetStatePropertyAll(c.table) : null,
+          side: chosen
+              ? WidgetStatePropertyAll(BorderSide(color: c.onTable, width: 3))
+              : suggested
+              ? WidgetStatePropertyAll(BorderSide(color: c.onTable, width: 1.5))
               : null,
         ),
         onPressed: units <= table.maxUnits ? () => onPick(units) : null,
