@@ -142,19 +142,23 @@ class ResultSummary extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            score,
-            semanticsLabel: spokenText(score),
-            style: text.displaySmall,
+        // It takes the place of the last question, so it asks for the focus.
+        // One node, so that the sentence is read with the score.
+        FocusOnAppear(
+          child: Semantics(
+            container: true,
+            header: true,
+            label: spokenText('$score. $message'),
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(score, style: text.displaySmall),
+                const SizedBox(height: Space.s),
+                Text(message, style: text.bodyLarge),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: Space.s),
-        Text(
-          message,
-          semanticsLabel: spokenText(message),
-          style: text.bodyLarge,
         ),
         if (newBest)
           Padding(

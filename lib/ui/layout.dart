@@ -212,9 +212,16 @@ class CuedScroll extends StatefulWidget {
     this.question,
     required this.padding,
     required this.child,
-  });
+  }) : wide = false;
+
+  /// Leaves width and padding to [child].
+  const CuedScroll.wide({super.key, required this.child})
+    : question = null,
+      padding = 0,
+      wide = true;
   final Object? question;
   final double padding;
+  final bool wide;
   final Widget child;
   @override
   State<CuedScroll> createState() => _CuedScrollState();
@@ -275,27 +282,38 @@ class _CuedScrollState extends State<CuedScroll> {
               controller: _scroll,
               primary: false,
               padding: EdgeInsets.symmetric(vertical: widget.padding),
-              child: ContentWidth(max: Space.proseMax, child: widget.child),
+              child: widget.wide
+                  ? widget.child
+                  : ContentWidth(max: Space.proseMax, child: widget.child),
             ),
             // Screen readers scroll by themselves.
             if (_more)
               Positioned(
-                right: Space.s,
-                bottom: Space.s,
+                right: 2,
+                bottom: 2,
                 child: ExcludeSemantics(
-                  child: Material(
+                  // Larger than it looks: a near miss would press whatever is
+                  // underneath.
+                  child: GestureDetector(
                     key: scrollCueKey,
-                    color: scheme.inverseSurface.withValues(alpha: 0.85),
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: _down,
-                      child: Padding(
-                        padding: const EdgeInsets.all(Space.s),
-                        child: Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 20,
-                          color: scheme.onInverseSurface,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _down,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.all(Space.s),
+                          decoration: BoxDecoration(
+                            color: scheme.inverseSurface.withValues(
+                              alpha: 0.85,
+                            ),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.keyboard_arrow_down,
+                            size: 20,
+                            color: scheme.onInverseSurface,
+                          ),
                         ),
                       ),
                     ),
@@ -313,9 +331,23 @@ class _CuedScrollState extends State<CuedScroll> {
 @visibleForTesting
 const scrollCueKey = ValueKey('more below');
 
-/// Scrolls [child] into view when it first appears below the fold.
+/// Scrolls the page to [child] when it first appears, no further than needed.
+/// When [child] is taller than the screen its start is shown. [above] is kept
+/// free over it, for a header that covers the top of the page.
+///
+/// With [token] it waits until that is not null, and scrolls again whenever it
+/// changes. With [endFirst] the end of a tall [child] is shown instead.
 class Reveal extends StatefulWidget {
-  const Reveal({super.key, required this.child});
+  const Reveal({
+    super.key,
+    this.above = 0,
+    this.token = true,
+    this.endFirst = false,
+    required this.child,
+  });
+  final double above;
+  final Object? token;
+  final bool endFirst;
   final Widget child;
   @override
   State<Reveal> createState() => _RevealState();
@@ -325,20 +357,46 @@ class _RevealState extends State<Reveal> {
   @override
   void initState() {
     super.initState();
+    _showSoon();
+  }
+
+  @override
+  void didUpdateWidget(Reveal old) {
+    super.didUpdateWidget(old);
+    if (old.token != widget.token) _showSoon();
+  }
+
+  void _showSoon() {
+    if (widget.token == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || Scrollable.maybeOf(context) == null) return;
-      Scrollable.ensureVisible(
-        context,
-        duration: motionOf(context, Motion.feedback),
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      );
-      // A long replay is taller than the screen: its start matters most.
-      Scrollable.ensureVisible(
-        context,
-        duration: motionOf(context, Motion.feedback),
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      );
+      if (mounted) _show();
     });
+  }
+
+  void _show() {
+    final page = Scrollable.maybeOf(context, axis: Axis.vertical);
+    final view = page?.context.findRenderObject(),
+        box = context.findRenderObject();
+    if (page == null || view is! RenderBox || box is! RenderBox) return;
+    final position = page.position;
+    final top =
+        position.pixels + box.localToGlobal(Offset.zero, ancestor: view).dy;
+    // One target, so that no second scroll can undo the first.
+    var to = math.max(
+      position.pixels,
+      top + box.size.height - position.viewportDimension,
+    );
+    if (!widget.endFirst || box.size.height <= position.viewportDimension) {
+      to = math.min(to, top - widget.above);
+    }
+    to = to.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (to == position.pixels) return;
+    final time = motionOf(context, Motion.feedback);
+    if (time == Duration.zero) {
+      position.jumpTo(to);
+    } else {
+      position.animateTo(to, duration: time, curve: Curves.easeOut);
+    }
   }
 
   @override

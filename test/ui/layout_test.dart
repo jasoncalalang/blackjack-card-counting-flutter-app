@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:ace_count/core/cards.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
@@ -347,4 +348,81 @@ void main() {
       expect(await dismissed, isFalse);
     });
   }
+
+  testWidgets('something taller than the page is shown from its start', (
+    tester,
+  ) async {
+    late StateSetter change;
+    var open = false;
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return Column(
+                children: [
+                  const SizedBox(height: 500),
+                  if (open)
+                    const Reveal(
+                      child: SizedBox(height: 1500, child: Text('start')),
+                    ),
+                  const SizedBox(height: 900),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+      reduceMotion: false,
+    );
+    change(() => open = true);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(Reveal)).dy, 0);
+  });
+
+  testWidgets('step: the arrow is large enough to hit', (tester) async {
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: CuedScroll.wide(child: SizedBox(height: 3000, width: 300)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byKey(scrollCueKey)), const Size(48, 48));
+    await tester.tapAt(
+      tester.getTopLeft(find.byKey(scrollCueKey)) + const Offset(2, 2),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+      greaterThan(0),
+    );
+  });
+
+  testWidgets('a result takes the screen reader focus', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final events = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
+      SystemChannels.accessibility,
+      (message) async => events.add((message as Map?)?['type']),
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<Object?>(
+            SystemChannels.accessibility,
+            null,
+          ),
+    );
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: ResultSummary(score: '9 of 10', message: 'A best.'),
+      ),
+    );
+    expect(events, contains('focus'));
+    expect(find.bySemanticsLabel('9 of 10. A best.'), findsOneWidget);
+    semantics.dispose();
+  });
 }

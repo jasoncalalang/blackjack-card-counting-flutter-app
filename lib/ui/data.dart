@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 import 'package:ace_count/ui/feedback.dart';
+import 'package:ace_count/ui/layout.dart';
 import 'package:ace_count/ui/theme.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,11 +19,13 @@ class StrategyGrid extends StatelessWidget {
     this.onTap,
     this.highlight,
     this.marks = const {},
+    this.showHighlight = false,
   });
   final ChartTable table;
   final GameRules rules;
   final void Function(int row, int up)? onTap;
   final ({int row, int up})? highlight;
+  final bool showHighlight; // scroll the page to the highlighted square
   final Map<({int row, int up}), bool> marks; // answered cells: right or wrong
 
   static const _ups = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -143,14 +146,10 @@ class StrategyGrid extends StatelessWidget {
       ),
       Positioned.fill(
         child: IgnorePointer(
-          child: Flow(
-            clipBehavior: Clip.none,
-            delegate: _StickyDelegate(
-              page: Scrollable.maybeOf(context, axis: Axis.vertical)?.position,
-              grid: context,
-              limit: cellH * (rows.length - 1),
-            ),
-            children: [header],
+          child: _Sticky(
+            grid: context,
+            limit: cellH * (rows.length - 1),
+            child: header,
           ),
         ),
       ),
@@ -202,7 +201,7 @@ class StrategyGrid extends StatelessWidget {
         ),
       ),
     );
-    return Semantics(
+    final square = Semantics(
       container: true,
       button: onTap == null ? null : true,
       selected: lit ? true : null,
@@ -220,6 +219,10 @@ class StrategyGrid extends StatelessWidget {
             : InkWell(onTap: () => onTap(row, up), child: cell),
       ),
     );
+    // The dealer row covers the top of the page.
+    return lit && showHighlight
+        ? Reveal(above: size.height, child: square)
+        : square;
   }
 }
 
@@ -275,12 +278,76 @@ class _SidewaysScrollState extends State<_SidewaysScroll> {
   );
 }
 
+/// Keeps the dealer row where the page is. The page only tells when it is
+/// scrolled, not when a layout moved it, so the place is compared after every
+/// frame. That is one comparison, and it asks for no frames of its own.
+class _Sticky extends StatefulWidget {
+  const _Sticky({required this.grid, required this.limit, required this.child});
+  final BuildContext grid;
+  final double limit;
+  final Widget child;
+
+  @override
+  State<_Sticky> createState() => _StickyState();
+}
+
+class _StickyState extends State<_Sticky> {
+  final _drawnAt = _DrawnAt();
+  ScrollPosition? _page;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(_check);
+  }
+
+  void _check(Duration _) {
+    if (!mounted) return;
+    if (_page case final page? when page.hasPixels) _drawnAt.check(page.pixels);
+    WidgetsBinding.instance.addPostFrameCallback(_check);
+  }
+
+  @override
+  void dispose() {
+    _drawnAt.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _page = Scrollable.maybeOf(widget.grid, axis: Axis.vertical)?.position;
+    return Flow(
+      clipBehavior: Clip.none,
+      delegate: _StickyDelegate(
+        page: _page,
+        drawnAt: _drawnAt,
+        grid: widget.grid,
+        limit: widget.limit,
+      ),
+      children: [widget.child],
+    );
+  }
+}
+
+/// Where the page was when the header was last painted.
+class _DrawnAt extends ChangeNotifier {
+  double? pixels;
+  void check(double now) {
+    if (pixels != now) notifyListeners();
+  }
+}
+
 /// Paints the header lower by however far the grid's top has scrolled out of
 /// the page, so it stays in view.
 class _StickyDelegate extends FlowDelegate {
-  _StickyDelegate({required this.page, required this.grid, required this.limit})
-    : super(repaint: page);
+  _StickyDelegate({
+    required this.page,
+    required this.drawnAt,
+    required this.grid,
+    required this.limit,
+  }) : super(repaint: Listenable.merge([page, drawnAt]));
   final ScrollPosition? page;
+  final _DrawnAt drawnAt;
   final BuildContext grid;
   final double limit;
 
@@ -293,6 +360,7 @@ class _StickyDelegate extends FlowDelegate {
     var down = 0.0;
     final box = grid.mounted ? grid.findRenderObject() : null;
     if (page != null && page!.hasPixels && box is RenderBox && box.attached) {
+      drawnAt.pixels = page!.pixels;
       final viewport = RenderAbstractViewport.maybeOf(box);
       if (viewport != null) {
         // The rows start below the 'Dealer shows' caption.

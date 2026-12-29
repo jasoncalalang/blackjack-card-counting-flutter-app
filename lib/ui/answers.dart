@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/strategy/charts.dart';
+import 'package:ace_count/ui/feedback.dart';
 import 'package:ace_count/ui/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -252,7 +253,11 @@ class OptionList extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(option, style: text.bodyLarge),
+                    Text(
+                      option,
+                      semanticsLabel: spokenText(option),
+                      style: text.bodyLarge,
+                    ),
                     if (mark case (_, _, _, final word))
                       Text(word, style: text.labelMedium),
                   ],

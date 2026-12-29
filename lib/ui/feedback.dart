@@ -63,7 +63,34 @@ class LiveLabel extends StatelessWidget {
   );
 }
 
-/// Icon + 'Right' or 'Not quite' + message. Announces itself once.
+/// Gives [child] the screen reader's focus when it first appears, for a new
+/// page inside the same route.
+class FocusOnAppear extends StatefulWidget {
+  const FocusOnAppear({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<FocusOnAppear> createState() => _FocusOnAppearState();
+}
+
+class _FocusOnAppearState extends State<FocusOnAppear> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !SemanticsBinding.instance.semanticsEnabled) return;
+      context.findRenderObject()?.sendSemanticsEvent(
+        const FocusSemanticEvent(),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Icon + 'Right' or 'Not quite' + message. Announces itself once, unless
+/// something else already says it ([announced] false).
 class FeedbackPanel extends StatelessWidget {
   const FeedbackPanel({
     super.key,
@@ -72,8 +99,9 @@ class FeedbackPanel extends StatelessWidget {
     this.title,
     this.child,
     this.onTable = false,
+    this.announced = true,
   });
-  final bool correct, onTable;
+  final bool correct, onTable, announced;
   final String message;
   final String? title;
   final Widget? child;
@@ -101,6 +129,7 @@ class FeedbackPanel extends StatelessWidget {
     }
     return _Announced(
       message: spokenText('$heading. $message'),
+      aloud: announced,
       child: Container(
         padding: const EdgeInsets.all(Space.m),
         decoration: BoxDecoration(
@@ -148,8 +177,13 @@ class FeedbackPanel extends StatelessWidget {
 /// Rises into place and tells screen readers once per message, either by an
 /// announcement or as a live region, never both.
 class _Announced extends StatefulWidget {
-  const _Announced({required this.message, required this.child});
+  const _Announced({
+    required this.message,
+    required this.aloud,
+    required this.child,
+  });
   final String message;
+  final bool aloud;
   final Widget child;
   @override
   State<_Announced> createState() => _AnnouncedState();
@@ -177,7 +211,7 @@ class _AnnouncedState extends State<_Announced>
   }
 
   void _say() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) announce(context, widget.message);
+    if (mounted && widget.aloud) announce(context, widget.message);
   });
 
   @override
@@ -189,7 +223,7 @@ class _AnnouncedState extends State<_Announced>
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    liveRegion: !MediaQuery.supportsAnnounceOf(context),
+    liveRegion: widget.aloud && !MediaQuery.supportsAnnounceOf(context),
     child: AnimatedBuilder(
       animation: _in,
       child: widget.child,

@@ -1,6 +1,7 @@
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 import 'package:ace_count/ui/ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -188,5 +189,42 @@ void main() {
     await pumpScreen(tester, _page(const BarList(bars: [])));
     expect(tester.takeException(), isNull);
     handle.dispose();
+  });
+
+  testWidgets('dealer row follows a page that a layout moved', (tester) async {
+    late StateSetter change;
+    var room = 500.0;
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) {
+            change = setState;
+            return SingleChildScrollView(
+              child: Column(
+                children: [
+                  const StrategyGrid(table: ChartTable.hard, rules: _rules),
+                  SizedBox(height: room),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      size: const Size(320, 400),
+    );
+    final page = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    page.jumpTo(page.maxScrollExtent);
+    await tester.pump();
+    page.jumpTo(300);
+    await tester.pump();
+    change(() => room = 0);
+    await tester.pumpAndSettle();
+    expect(page.pixels, lessThan(300));
+    final flow = tester.renderObject<RenderFlow>(find.byType(Flow).first);
+    expect(flow.debugNeedsPaint, isFalse);
+    expect(tester.getTopLeft(find.text('A')).dy, inInclusiveRange(0, 32));
   });
 }
