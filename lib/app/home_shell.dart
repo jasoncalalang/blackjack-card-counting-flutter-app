@@ -1,3 +1,4 @@
+import 'package:ace_count/app/shell_notices.dart';
 import 'package:ace_count/features/drills/practice_screen.dart';
 import 'package:ace_count/features/learn/learn_screen.dart';
 import 'package:ace_count/features/progress/progress_screen.dart';
@@ -5,7 +6,8 @@ import 'package:ace_count/features/reference/reference_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The four destinations. Bottom bar under 600 wide, rail from 600, extended
-/// from 1024. A destination is built when first opened, then kept.
+/// from 1024. Storage notices sit under the page. A destination is built when
+/// first opened, then kept.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, this.initialIndex = 0});
   final int initialIndex;
@@ -17,7 +19,6 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  // STUB(home-settings-stats): recovered and saveFailed notices are missing.
   static const _destinations = [
     (Icons.school_outlined, 'Learn', LearnScreen()),
     (Icons.style_outlined, 'Practice', PracticeScreen()),
@@ -48,7 +49,7 @@ class _HomeShellState extends State<HomeShell> {
       );
       if (!wide) {
         return Scaffold(
-          body: stack,
+          body: ShellNotices(child: stack),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _index,
             onDestinationSelected: _select,
@@ -81,7 +82,13 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
             const VerticalDivider(width: 1),
-            Expanded(child: stack),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeLeft: true,
+                child: ShellNotices(child: stack),
+              ),
+            ),
           ],
         ),
       );

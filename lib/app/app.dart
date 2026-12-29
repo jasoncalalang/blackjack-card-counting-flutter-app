@@ -17,6 +17,7 @@ class AceCountApp extends StatelessWidget {
     child: Builder(
       builder: (context) => MaterialApp(
         title: 'Ace Count',
+        debugShowCheckedModeBanner: false,
         theme: aceTheme(Brightness.light),
         darkTheme: aceTheme(Brightness.dark),
         themeMode: switch (SettingsScope.of(context).theme) {
