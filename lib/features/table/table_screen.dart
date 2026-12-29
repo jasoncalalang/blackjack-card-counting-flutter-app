@@ -1,19 +1,356 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/routes.dart';
+import 'package:ace_count/core/strategy/charts.dart';
+import 'package:ace_count/features/table/table_actions.dart';
+import 'package:ace_count/features/table/table_controller.dart';
+import 'package:ace_count/features/table/table_felt.dart';
+import 'package:ace_count/features/table/table_sheets.dart';
+import 'package:ace_count/state/app_scope.dart';
+import 'package:ace_count/ui/ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-class TableScreen extends StatefulWidget {
+class TableScreen extends StatelessWidget {
   const TableScreen({super.key, this.preset = TablePreset.custom});
   final TablePreset preset;
 
   @override
-  State<TableScreen> createState() => _TableScreenState();
+  Widget build(BuildContext context) => TablePage(preset: preset);
 }
 
-class _TableScreenState extends State<TableScreen> {
-  // STUB(table-ui)
+/// The practice table. [createShoe] lets a test deal known cards.
+class TablePage extends StatefulWidget {
+  const TablePage({
+    super.key,
+    this.preset = TablePreset.custom,
+    this.createShoe,
+  });
+  final TablePreset preset;
+  final ShoeFactory? createShoe;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.preset.title)),
-    body: const SizedBox.shrink(),
+  State<TablePage> createState() => _TablePageState();
+}
+
+class _TablePageState extends State<TablePage> {
+  late final AppServices _services = AppScope.of(context);
+  late final TableController _table;
+  late final AppLifecycleListener _lifecycle;
+  final _keys = FocusNode(debugLabel: 'Practice table');
+  bool _ready = false, _flowing = false;
+  int _heard = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_ready) {
+      _ready = true;
+      final settings = _services.settings.value;
+      final options = TableOptions.forPreset(widget.preset, settings.table);
+      final random = _services.newRandom();
+      final createShoe = widget.createShoe;
+      _table = createShoe == null
+          ? TableController(
+              settings: settings,
+              options: options,
+              stats: _services.stats,
+              random: random,
+            )
+          : TableController(
+              settings: settings,
+              options: options,
+              stats: _services.stats,
+              random: random,
+              createShoe: createShoe,
+            );
+      _table.addListener(_speak);
+      _services.settings.addListener(_settingsChanged);
+      _lifecycle = AppLifecycleListener(
+        onHide: () => _table.setPaused(true),
+        onShow: () => _table.setPaused(false),
+      );
+    }
+    _table.instant = MediaQuery.accessibleNavigationOf(context);
+  }
+
+  @override
+  void dispose() {
+    _services.settings.removeListener(_settingsChanged);
+    _lifecycle.dispose();
+    _table.dispose();
+    _keys.dispose();
+    super.dispose();
+  }
+
+  void _settingsChanged() {
+    final settings = _services.settings.value;
+    if (widget.preset == TablePreset.custom) {
+      _table.setOptions(settings.table);
+    }
+    _table.applySettings(settings);
+  }
+
+  void _speak() {
+    if (_heard == _table.spokenId) return;
+    _heard = _table.spokenId;
+    announce(context, _table.spoken);
+  }
+
+  // Player input.
+
+  void _act(PlayerAction action) {
+    if (!_table.legalActions.contains(action)) return;
+    _table.act(action);
+    _feel();
+  }
+
+  void _insure(bool take) {
+    _table.resolveInsurance(take: take);
+    _feel();
+  }
+
+  void _feel() {
+    switch (_table.lastPlayRight) {
+      case true:
+        Haptics.right(context);
+      case false:
+        Haptics.wrong(context);
+      case null:
+        break;
+    }
+  }
+
+  /// Count check, then the shuffle and its summary, then the same bet again.
+  /// After a shuffle the learner chooses the bet, since the count is new.
+  Future<void> _next({required bool deal}) async {
+    if (_flowing || !_table.showsResult) return;
+    _flowing = true;
+    try {
+      if (_table.checkDue) {
+        _table.beginCheck();
+        _table.endCheck(await showCountCheck(context, _table));
+        if (!mounted) return;
+      }
+      if (_table.nextRound()) {
+        await _summary();
+      } else if (deal && _table.betFits) {
+        _table.deal();
+      }
+    } finally {
+      _flowing = false;
+    }
+  }
+
+  Future<void> _resetChips() async {
+    await _next(deal: false);
+    if (mounted) _table.resetChips();
+  }
+
+  Future<void> _summary() async {
+    final log = _table.lastShoe;
+    if (log == null || log.rounds == 0) return;
+    await showShoeSummary(context, _table, log, title: 'Shoe summary');
+  }
+
+  Future<void> _options() async {
+    final choice = await showTableOptions(
+      context,
+      _table,
+      preset: widget.preset,
+      onChanged: _saveOptions,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case TableMenuChoice.newShoe:
+        if (!_table.betweenHands) return;
+        _table.newShoe();
+        await _summary();
+      case TableMenuChoice.soFar:
+        await showShoeSummary(
+          context,
+          _table,
+          _table.log,
+          title: 'This shoe so far',
+        );
+      case TableMenuChoice.rules:
+        await Navigator.of(context).pushNamed(AppRoutes.settings);
+      case null:
+        break;
+    }
+  }
+
+  /// The learner's own setup is kept. A guided stage only keeps what every
+  /// stage shares: the speed and how the decks left are shown.
+  void _saveOptions(TableOptions options) {
+    _table.setOptions(options);
+    _services.settings.update(
+      (s) => s.copyWith(
+        table: widget.preset == TablePreset.custom
+            ? options
+            : s.table.copyWith(
+                dealSpeed: options.dealSpeed,
+                trayInsteadOfNumber: options.trayInsteadOfNumber,
+              ),
+      ),
+    );
+  }
+
+  Future<void> _leave() async {
+    final leave = await confirm(
+      context,
+      title: 'Leave this hand?',
+      message: 'Your bet goes back and this hand is not saved.',
+      yes: 'Leave table',
+      no: 'Keep playing',
+    );
+    if (leave && mounted) Navigator.of(context).pop();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final action = switch (event.logicalKey) {
+      LogicalKeyboardKey.keyH => PlayerAction.hit,
+      LogicalKeyboardKey.keyS => PlayerAction.stand,
+      LogicalKeyboardKey.keyD => PlayerAction.doubleDown,
+      LogicalKeyboardKey.keyP => PlayerAction.split,
+      LogicalKeyboardKey.keyR => PlayerAction.surrender,
+      _ => null,
+    };
+    if (action != null) {
+      _act(action);
+      return KeyEventResult.handled;
+    }
+    // A focused button keeps its own Enter.
+    if (event.logicalKey == LogicalKeyboardKey.enter && node.hasPrimaryFocus) {
+      if (_table.busy) {
+        _table.finishReplay();
+      } else if (_table.broke) {
+        return KeyEventResult.ignored;
+      } else if (_table.showsResult) {
+        unawaited(_next(deal: true));
+      } else {
+        _table.deal();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AceColors.of(context);
+    final text = Theme.of(context).textTheme
+        .apply(bodyColor: c.onTable, displayColor: c.onTable);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: ListenableBuilder(
+        listenable: _table,
+        builder: (context, _) => PopScope(
+          canPop: !_table.midHand,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) unawaited(_leave());
+          },
+          child: Scaffold(
+            backgroundColor: c.table,
+            body: Focus(
+              focusNode: _keys,
+              autofocus: true,
+              onKeyEvent: _onKey,
+              // A tap while cards are being dealt shows the rest at once.
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                excludeFromSemantics: true,
+                onTap: _table.busy ? _table.finishReplay : null,
+                child: DefaultTextStyle.merge(
+                  style: text.bodyMedium,
+                  child: SafeArea(child: _body(context, text)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, TextTheme text) => LayoutBuilder(
+    builder: (context, box) {
+      final beside = box.maxWidth > box.maxHeight && box.maxWidth >= 560;
+      final actions = TableActions(
+        table: _table,
+        text: text,
+        column: beside,
+        preset: widget.preset,
+        onAction: _act,
+        onInsurance: _insure,
+        onNext: () => _next(deal: true),
+        onChangeBet: () => _next(deal: false),
+        onResetChips: _resetChips,
+      );
+      final felt = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TableBar(
+            table: _table,
+            text: text,
+            onOptions: _options,
+            onTray: () => showTray(context, _table),
+          ),
+          Expanded(
+            child: TableFelt(table: _table, text: text, beside: beside),
+          ),
+          // Where announcements do not work, this line is read out instead.
+          if (!MediaQuery.supportsAnnounceOf(context))
+            Semantics(
+              container: true,
+              liveRegion: true,
+              label: _table.spoken,
+              child: const SizedBox(height: 1),
+            ),
+        ],
+      );
+      if (beside) {
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: felt),
+            SizedBox(
+              width: math.min(240, box.maxWidth * 0.32),
+              child: Padding(
+                padding: const EdgeInsets.all(Space.m),
+                child: Center(child: actions),
+              ),
+            ),
+          ],
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: felt),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight * 0.45),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.m,
+                Space.s,
+                Space.m,
+                Space.m,
+              ),
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: actions,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
   );
 }

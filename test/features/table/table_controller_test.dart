@@ -1,0 +1,380 @@
+import 'package:ace_count/core/app_settings.dart';
+import 'package:ace_count/core/counting.dart';
+import 'package:ace_count/core/drills/drill_model.dart';
+import 'package:ace_count/core/engine/round_events.dart';
+import 'package:ace_count/core/rules.dart';
+import 'package:ace_count/core/strategy/charts.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'table_support.dart';
+
+void main() {
+  group('count', () {
+    test('follows the cards that are face up', () async {
+      // Player 10,6; dealer 5 up, 6 down; then a hit.
+      final (table, _) = await newTable('Tc 5d 6h 6s 2c Td');
+      table.deal();
+      expect(table.running, 1); // -1 +1 +1, the hole card is not counted
+      expect(table.cardsRemaining, 308);
+      table.act(PlayerAction.hit);
+      expect(table.running, 2);
+      table.act(PlayerAction.stand);
+      expect(table.running, 2 + 1 - 1); // hole 6, then the ten
+      expect(table.resultHeading, 'You lose 10');
+      expect(table.resultDetail, '21 beats your 18.');
+    });
+
+    test('moves one card at a time and a tap finishes the replay', () async {
+      final (table, _) = await newTable('2c 3d 4h 9s', instant: false);
+      table.deal();
+      expect(table.busy, isTrue);
+      expect(table.running, 1);
+      expect(table.legalActions, isEmpty);
+      table.act(PlayerAction.hit); // ignored
+      table.finishReplay();
+      expect(table.busy, isFalse);
+      expect(table.running, 3);
+      expect(table.legalActions, contains(PlayerAction.hit));
+      table.dispose();
+    });
+
+    test('KO starts at its own count and has no true count', () async {
+      final (table, _) = await newTable(
+        '7c 3d 4h 9s',
+        settings: const AppSettings(system: CountingSystem.ko),
+      );
+      expect(table.running, -20);
+      expect(table.trueCountNow, isNull);
+      table.deal();
+      expect(table.running, -17);
+    });
+  });
+
+  group('chips', () {
+    test('double and split leave the bankroll when they are placed', () async {
+      final (table, services) = await newTable(
+        '8c 6d 8d Th 3h 9s Tc 5c',
+        options: const TableOptions(checkEvery: 1),
+      );
+      table.setBetUnits(2);
+      table.deal();
+      expect(table.bankroll, startingBankroll - 2000);
+      table.act(PlayerAction.split);
+      expect(table.hands, hasLength(2));
+      expect(table.bankroll, startingBankroll - 4000);
+      table.act(PlayerAction.doubleDown); // 8,3 and a 9 is 20
+      expect(table.activeHand, 1);
+      expect(table.bankroll, startingBankroll - 6000);
+      table.act(PlayerAction.stand); // 8,10 against 6,10,5 = 21
+      expect(table.hands.map((h) => h.outcome), everyElement(HandOutcome.lose));
+      expect(table.bankroll, startingBankroll - 6000);
+      expect(table.resultHeading, 'You lose 60');
+      final saved = services.stats.table;
+      expect(saved.bankroll, table.bankroll);
+      expect((saved.rounds, saved.hands, saved.decisions), (1, 2, 3));
+      expect(saved.correct, 3);
+      expect(table.log.net, -6000);
+    });
+
+    test('blackjack pays by the rules', () async {
+      for (final (payout, won) in [
+        (BlackjackPayout.threeToTwo, 1500),
+        (BlackjackPayout.sixToFive, 1200),
+      ]) {
+        final (table, _) = await newTable(
+          'Ac 5d Kh 9s',
+          settings: AppSettings(rules: GameRules(payout: payout)),
+        );
+        table.deal();
+        expect(table.showsResult, isTrue);
+        expect(table.roundNet, won);
+        expect(table.resultDetail, 'Blackjack pays ${payout.label}.');
+      }
+    });
+
+    test('going broke, then fresh chips on the same shoe', () async {
+      final (table, services) = await newTable('Tc Td 9h Ts', bankroll: 1000);
+      table.deal();
+      expect(table.legalActions, isNot(contains(PlayerAction.doubleDown)));
+      table.act(PlayerAction.stand);
+      expect(table.broke, isTrue);
+      final count = table.running, left = table.cardsRemaining;
+      table.nextRound();
+      expect(table.canDeal, isFalse);
+      table.resetChips();
+      expect(table.bankroll, startingBankroll);
+      expect(services.stats.table.bankroll, startingBankroll);
+      expect(table.canDeal, isTrue);
+      expect((table.running, table.cardsRemaining), (count, left));
+    });
+
+    test('a bet the chips no longer cover is lowered', () async {
+      final (table, _) = await newTable('Tc Td 9h Ts', bankroll: 5000);
+      table.setBetUnits(4);
+      table.deal();
+      table.act(PlayerAction.stand);
+      table.nextRound();
+      expect(table.betFits, isFalse);
+      expect(table.betUnits, 1);
+    });
+  });
+
+  group('coach', () {
+    test('a basic strategy mistake is explained at once', () async {
+      final (table, _) = await newTable('5c 6d 6h Ts 2c Td');
+      table.deal();
+      table.act(PlayerAction.hit); // 11 against 6
+      expect(table.lastPlayRight, isFalse);
+      expect(table.note!.title, 'Basic strategy says double');
+      expect(table.note!.message, startsWith('11 against 6.'));
+      expect(table.log.slips, ['11 against 6: double, not hit']);
+      expect(table.log.cells, {'h11v6'});
+      table.dismissNote();
+      expect(table.note, isNull);
+    });
+
+    test('a right play that loses is still right', () async {
+      final (table, _) = await newTable('Tc Td 9h Ts');
+      table.deal();
+      table.act(PlayerAction.stand);
+      expect(table.roundNet, lessThan(0));
+      expect(table.lastPlayRight, isTrue);
+      expect(table.log.correct, 1);
+    });
+
+    test('after the hand: silent first, then every slip', () async {
+      final (table, _) = await newTable(
+        '5c 6d 6h Ts 2c Td',
+        options: const TableOptions(coach: CoachMode.afterHand),
+      );
+      table.deal();
+      table.act(PlayerAction.hit);
+      expect(table.note, isNull);
+      expect(table.lastPlayRight, isNull);
+      table.act(PlayerAction.stand);
+      expect(table.note!.title, '1 play to look at');
+      expect(table.note!.message, '11 against 6: double, not hit.');
+    });
+
+    test('off: nothing at the table, all in the shoe log', () async {
+      final (table, _) = await newTable(
+        '5c 6d 6h Ts 2c Td',
+        options: const TableOptions(coach: CoachMode.off),
+      );
+      table.deal();
+      expect(table.canHint, isFalse);
+      table.act(PlayerAction.hit);
+      table.act(PlayerAction.stand);
+      expect(table.note, isNull);
+      expect(table.log.slips, hasLength(1));
+    });
+
+    // Half a deck in one round: the low cards make the true count high.
+    const low = '2c 3c 2d 3d 4c 4d 5c 5d 6c';
+    Future<bool?> sixteenAgainstTen({
+      required bool deviations,
+      required PlayerAction play,
+    }) async {
+      // Round 1: 2,2 against 3,3; hits 4,4,5 = 17; dealer 5,6 = 17.
+      final (table, _) = await newTable(
+        '$low Tc Td 6h 9s',
+        settings: const AppSettings(rules: GameRules(decks: 1)),
+        options: TableOptions(coachDeviations: deviations),
+        shoe: stacked('$low Tc Td 6h 9s', size: 52),
+      );
+      table.deal();
+      while (table.midHand && table.hands.first.hand.total < 17) {
+        table.act(PlayerAction.hit);
+      }
+      table.act(PlayerAction.stand);
+      expect(table.trueCountNow, greaterThan(3));
+      table.nextRound();
+      table.deal();
+      expect(table.hands.first.hand.total, 16);
+      final before = table.log.missedDeviations;
+      table.act(play);
+      if (deviations && play == PlayerAction.hit) {
+        expect(table.note!.title, 'Missed deviation');
+        expect(table.note!.message, contains('stand on 16 against 10'));
+        expect(table.log.missedDeviations, before + 1);
+      }
+      return table.lastPlayRight;
+    }
+
+    test('deviations use the count now', () async {
+      expect(
+        await sixteenAgainstTen(deviations: true, play: PlayerAction.stand),
+        isTrue,
+      );
+      expect(
+        await sixteenAgainstTen(deviations: true, play: PlayerAction.hit),
+        isFalse,
+      );
+    });
+
+    test('without deviations both basic and count plays are right', () async {
+      for (final play in [PlayerAction.stand, PlayerAction.hit]) {
+        expect(await sixteenAgainstTen(deviations: false, play: play), isTrue);
+      }
+    });
+
+    test('a hinted play is not scored', () async {
+      final (table, services) = await newTable('5c 6d 6h Ts 9c Td');
+      table.deal();
+      table.hint();
+      expect(table.note!.title, 'Hint: double');
+      table.act(PlayerAction.doubleDown);
+      expect(table.log.hints, 1);
+      expect(table.log.decisions, 0);
+      expect(services.stats.table.decisions, 0);
+    });
+  });
+
+  group('insurance', () {
+    test('taken and won cancels the lost bet', () async {
+      final (table, _) = await newTable('Tc Ad 9h Ks');
+      table.setBetUnits(2);
+      table.deal();
+      expect(table.phase, RoundPhase.insurance);
+      expect(table.insuranceStake, 1000);
+      table.resolveInsurance(take: true);
+      expect(table.roundNet, 0);
+      expect(table.resultHeading, 'You break even');
+      expect(table.resultDetail, contains('Insurance won 20.'));
+      expect(table.bankroll, startingBankroll);
+      expect(table.log.net, 0);
+      expect(table.lastPlayRight, isFalse); // the count was -2
+    });
+
+    test('declined at a low count is right and play goes on', () async {
+      final (table, _) = await newTable('Tc Ad 9h 7s');
+      table.deal();
+      table.resolveInsurance(take: false);
+      expect(table.lastPlayRight, isTrue);
+      expect(table.phase, RoundPhase.playerTurn);
+    });
+  });
+
+  group('bets', () {
+    test('are graded on the count before the deal', () async {
+      final (table, services) = await newTable(
+        '2c 3d 4h 5s',
+        options: const TableOptions(betAdvice: BetAdviceMode.after),
+      );
+      table.setBetUnits(8);
+      table.deal();
+      expect(table.log.bets, 1);
+      expect(table.log.betsGood, 0);
+      expect(table.note!.message, 'The count suggested 1 unit and you bet 8.');
+      table.act(PlayerAction.stand);
+      expect(services.stats.table.bets, 1);
+      expect(services.stats.table.betsGood, 0);
+    });
+
+    test('are left alone when nothing is asked about the count', () async {
+      final (table, services) = await newTable(
+        'Ac 5d Kh 9s',
+        options: const TableOptions(betAdvice: BetAdviceMode.off),
+      );
+      table.setBetUnits(8);
+      table.deal();
+      expect(services.stats.table.bets, 0);
+    });
+  });
+
+  group('shoe', () {
+    test('a shuffle stops at the bet with a fresh count', () async {
+      final (table, _) = await newTable(
+        '',
+        shoe: stacked('Tc 5d Th 9s Td', penetration: 0.01),
+      );
+      table.deal();
+      table.act(PlayerAction.stand);
+      expect(table.shuffleNext, isTrue);
+      expect(table.suggestedBet, isNull);
+      expect(table.running, isNot(0));
+      expect(table.nextRound(), isTrue);
+      expect(table.phase, RoundPhase.betting);
+      expect(table.justShuffled, isTrue);
+      expect(table.running, 0);
+      expect(table.cardsRemaining, 312);
+      expect(table.lastShoe!.rounds, 1);
+      expect(table.log.rounds, 0);
+    });
+
+    test('new rules wait for the next shoe once this one is in use', () async {
+      final (table, _) = await newTable('Tc 5d Th 9s Td');
+      const two = AppSettings(rules: GameRules(decks: 2));
+      table.applySettings(two);
+      expect(table.rules.decks, 2); // unused shoe: at once
+      table.deal();
+      table.applySettings(const AppSettings(system: CountingSystem.ko));
+      expect(table.newRulesWaiting, isTrue);
+      table.newShoe(); // not in the middle of a hand
+      expect(table.rules.decks, 2);
+      table.act(PlayerAction.stand);
+      table.newShoe();
+      expect(table.newRulesWaiting, isFalse);
+      expect(table.system, CountingSystem.ko);
+      expect(table.running, -20);
+    });
+
+    test('the summary points at the weakest part', () async {
+      final (table, _) = await newTable('5c 6d 6h Ts 2c Td');
+      table.deal();
+      table.act(PlayerAction.hit);
+      table.act(PlayerAction.stand);
+      expect(table.log.weakest(table.system), DrillId.basicStrategy);
+    });
+  });
+
+  test('count checks: due after n rounds, exact, close and hints', () async {
+    final (table, services) = await newTable(
+      'Tc 5d Ah 9s',
+      options: const TableOptions(checkEvery: 1),
+    );
+    table.deal(); // blackjack; running -1 +1 -1 = -1
+    expect(table.checkDue, isTrue);
+    table.beginCheck();
+    expect(table.countVisible, isFalse);
+    expect(table.checkRunning(-1).exact, isTrue);
+    final off = table.checkRunning(1);
+    expect((off.exact, off.within1), (false, false));
+    expect(off.hint, contains('wrong side of zero'));
+    expect(table.checkTrue(-1).exact, isTrue);
+    expect(table.checkTrue(0).within1, isTrue);
+    table.endCheck([table.checkRunning(-1), table.checkTrue(0)]);
+    expect(services.stats.table.checks, 1);
+    expect(services.stats.table.checksExact, 0);
+    expect(services.stats.table.checksClose, 1);
+    expect(table.checkDue, isFalse);
+  });
+
+  test('peeks are counted and end with the next deal', () async {
+    final (table, _) = await newTable(
+      'Ac 5d Kh 9s 2c 3c 4c 5c',
+      options: const TableOptions(countDisplay: CountDisplay.peek),
+    );
+    expect(table.countVisible, isFalse);
+    table.setPeeking(true);
+    table.setPeeking(true);
+    expect(table.countVisible, isTrue);
+    expect(table.log.peeks, 1);
+    table.deal();
+    expect(table.countVisible, isFalse);
+  });
+
+  test('says one plain sentence for each event', () async {
+    final (table, _) = await newTable('Tc 5d 6h Ts 2c 9d');
+    table.deal();
+    expect(
+      table.spoken,
+      'You have 10 of clubs and 6 of hearts, hard 16. '
+      'Dealer shows 5 of diamonds.',
+    );
+    table.act(PlayerAction.hit);
+    expect(table.spoken, 'You drew 2 of clubs. Hard 18.');
+    table.act(PlayerAction.stand);
+    expect(table.spoken, 'Dealer has 24, bust. You win 10.');
+  });
+}
