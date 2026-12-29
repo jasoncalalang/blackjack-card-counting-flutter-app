@@ -1,4 +1,7 @@
 import 'package:ace_count/core/routes.dart';
+import 'package:ace_count/features/learn/content/lessons.dart';
+import 'package:ace_count/features/learn/player/lesson_player.dart';
+import 'package:ace_count/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LessonScreen extends StatefulWidget {
@@ -10,10 +13,26 @@ class LessonScreen extends StatefulWidget {
 }
 
 class _LessonScreenState extends State<LessonScreen> {
-  // STUB(tutorial-ui)
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.args.lessonId)),
-    body: const SizedBox.shrink(),
-  );
+  Widget build(BuildContext context) {
+    final all = lessons;
+    final at = all.indexWhere((l) => l.id == widget.args.lessonId);
+    if (at < 0) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Lesson')),
+        body: Center(
+          child: EmptyState(
+            message: 'This lesson is not available.',
+            actionLabel: 'Back to lessons',
+            onAction: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+      );
+    }
+    return LessonPlayer(
+      lesson: all[at],
+      next: all.elementAtOrNull(at + 1),
+      quizOnly: widget.args.quizOnly,
+    );
+  }
 }
