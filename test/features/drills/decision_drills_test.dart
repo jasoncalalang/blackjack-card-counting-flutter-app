@@ -1,6 +1,7 @@
 import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
+import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 import 'package:ace_count/features/drills/basic_strategy_drill.dart';
@@ -290,6 +291,18 @@ void main() {
       expect(end.result.elapsed, lessThan(const Duration(seconds: 10)));
     });
 
+    testWidgets('a pair without the chips to split says so', (tester) async {
+      await _pump(
+        tester,
+        _run(DrillId.basicStrategy, 1, focus: ['s12v6']),
+        _Ending(),
+      );
+      expect(find.text('Pair of aces'), findsOneWidget);
+      expect(find.textContaining('no chips left to double'), findsOneWidget);
+      await _tap(tester, 'Hit');
+      expect(find.textContaining('Hit. '), findsOneWidget);
+    });
+
     testWidgets('with a screen reader nothing is timed', (tester) async {
       final end = _Ending();
       await _pump(
@@ -405,6 +418,28 @@ void main() {
       await _pump(tester, _run(DrillId.deviations, 3), _Ending());
       expect(find.text('Surrender'), findsOneWidget);
       expect(find.textContaining('late surrender'), findsOneWidget);
+    });
+
+    testWidgets('level 3 opens a chart with its own rules', (tester) async {
+      Future<ReferenceArgs> chart(GameRules rules) async {
+        await _pump(
+          tester,
+          _run(DrillId.deviations, 3),
+          _Ending(),
+          settings: AppSettings(rules: rules),
+        );
+        await _tap(tester, 'Double'); // never right here
+        await _tap(tester, 'See the chart');
+        await tester.pumpAndSettle();
+        return routeArguments(tester, '/reference')! as ReferenceArgs;
+      }
+
+      const surrender = GameRules(lateSurrender: true);
+      final args = await chart(const GameRules());
+      expect(args.cell, isNotNull);
+      expect(args.rules, surrender);
+      // The same as the settings: the chart keeps following those.
+      expect((await chart(surrender)).rules, isNull);
     });
 
     testWidgets('level 5 gives a running count and decks, then the working', (

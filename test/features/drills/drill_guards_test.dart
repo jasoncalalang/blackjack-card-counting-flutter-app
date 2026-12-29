@@ -187,6 +187,28 @@ void main() {
     );
     expect(bestLabel(result), startsWith('Best 26%'));
     expect(record.bestText, startsWith('26%'));
+    // 59.96 s is close to a tenth either way.
+    final slow = DrillResult(
+      id: DrillId.deckCountdown,
+      variant: 'hiLo',
+      level: 2,
+      correct: 1,
+      attempts: 1,
+      bestStreak: 1,
+      elapsed: const Duration(milliseconds: 59960),
+      completed: true,
+      qualified: true,
+      at: DateTime(2026),
+    );
+    services.stats.addDrill(slow);
+    final countdown = DrillRecord.read(
+      services.stats,
+      services.settings.value,
+      DrillId.deckCountdown,
+    );
+    expect(bestLabel(slow), 'Best 60.0 s');
+    expect(countdown.bestText, '60.0 s, level 2');
+    expect(countdown.lastText, '60.0 s, level 2');
     expect(percent(0.29), '29%');
     expect(percent(1), '100%');
   });

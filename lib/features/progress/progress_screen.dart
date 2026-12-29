@@ -270,7 +270,7 @@ class _DrillRow extends StatelessWidget {
                           LabelValue('Best', best),
                         if (record.lastText case final last?)
                           LabelValue('Last', last),
-                        LabelValue('Runs', '${record.runs.length}'),
+                        LabelValue('Runs', '${record.count}'),
                       ],
                       if (trend != null) ...[
                         const SizedBox(height: Space.s),

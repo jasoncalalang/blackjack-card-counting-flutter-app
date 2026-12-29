@@ -321,7 +321,7 @@ void main() {
       expect(bestAfter(0, 1000), 40000);
     });
 
-    test('300 runs are kept; best and status outlive them', () async {
+    test('300 runs are kept; best, status and count outlive them', () async {
       final kv = MemoryKeyValueStore();
       final store = StatsStore(kv)
         ..addDrill(_run(correct: 30, qualified: true));
@@ -336,7 +336,10 @@ void main() {
       expect(again.history(limit: 999), hasLength(300));
       expect(again.history(), hasLength(20));
       expect(again.history(limit: 1).single.correct, 304 % 20);
-      expect(again.history(id: id), isEmpty);
+      // The oldest runs of the drill with the most make room.
+      expect(again.history(id: DrillId.trueCount, limit: 999), hasLength(299));
+      expect(again.history(id: id), hasLength(1));
+      expect(again.runs(DrillId.trueCount, 'hiLo', 1), 305);
       expect(again.best(id, 'hiLo', 1)!.correct, 30);
       expect(again.status(id, 'hiLo', 1), SkillStatus.proficient);
       again.addDrill(_run(qualified: true, at: DateTime(2026, 3, 9)));
@@ -423,6 +426,32 @@ void main() {
       expect(again.table.bankroll, startingBankroll);
       expect(again.table.rounds, 4);
     });
+  });
+
+  test('one drill does not push the others out of the history', () {
+    final store = StatsStore(MemoryKeyValueStore());
+    for (final (id, variant) in [
+      (DrillId.trueCount, 'hiLo'),
+      (DrillId.runningCount, 'hiLo'),
+      (DrillId.cardFlash, 'ko'),
+    ]) {
+      for (var i = 0; i < 20; i++) {
+        store.addDrill(_run(id: id, variant: variant));
+      }
+    }
+    for (var i = 0; i < 400; i++) {
+      store.addDrill(_run(correct: i % 30));
+    }
+    final kept = store.history(limit: 999);
+    expect(kept, hasLength(300));
+    expect(kept.where((r) => r.id == DrillId.trueCount), hasLength(20));
+    expect(kept.where((r) => r.id == DrillId.runningCount), hasLength(20));
+    expect(kept.where((r) => r.variant == 'ko'), hasLength(20));
+    expect(kept.first.correct, 399 % 30, reason: 'newest first');
+    expect(store.runs(DrillId.cardFlash, 'hiLo', 1), 400);
+    // A run without an answer is no run.
+    store.addDrill(_run(attempts: 0, correct: 0, completed: false));
+    expect(store.runs(DrillId.cardFlash, 'hiLo', 1), 400);
   });
 
   test('damaged statistics keep every usable part', () async {

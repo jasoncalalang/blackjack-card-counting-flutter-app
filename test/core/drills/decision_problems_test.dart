@@ -1,8 +1,10 @@
 import 'dart:math';
 
+import 'package:ace_count/core/cards.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/decision_problems.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
+import 'package:ace_count/core/hand.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,6 +150,38 @@ void main() {
         seen.add(p.cell);
       }
       expect(seen, focus.toSet());
+    });
+
+    test('every hand the table can note down can be reviewed', () {
+      const plays = {PlayerAction.hit, PlayerAction.stand};
+      const more = {...plays, PlayerAction.doubleDown, PlayerAction.split};
+      final keys = {
+        for (final a in PlayingCard.deck().take(13))
+          for (final b in PlayingCard.deck().skip(13))
+            for (final legal in [plays, more])
+              for (var up = 2; up <= 11; up++)
+                cellKey(BlackjackHand([a, b]).key, up, legal),
+      };
+      expect(keys, containsAll(['s12v6', 'h4v5', 'h20v10', 'p8v10']));
+      for (final rules in _ruleSets) {
+        final generator = DecisionProblemGenerator(Random(3), rules: rules);
+        for (final key in keys) {
+          expect(generator.basic(_basic(4), focus: [key]).cell, key);
+        }
+      }
+    });
+
+    test('a pair that cannot be split is asked without chips to do so', () {
+      final generator = DecisionProblemGenerator(
+        Random(1),
+        rules: const GameRules(),
+      );
+      for (final (key, pair) in [('s12v6', 11), ('h4v5', 2)]) {
+        final p = generator.basic(_basic(4), focus: [key]);
+        expect(p.hand.pairValue, pair);
+        expect(p.legal, {PlayerAction.hit, PlayerAction.stand});
+        expect(p.advice.action, PlayerAction.hit);
+      }
     });
 
     test('focus on one hand repeats it, and unknown hands are ignored', () {

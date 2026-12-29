@@ -75,7 +75,8 @@ void main() {
     session.record(true, const Duration(milliseconds: 700));
     expect(session.streak, 1);
     expect(session.bestStreak, 2);
-    expect(finish().median, const Duration(milliseconds: 600));
+    // Two of the four took this long or less.
+    expect(finish().median, const Duration(milliseconds: 500));
     expect(finish().accuracy, 0.75);
   });
 
@@ -99,6 +100,51 @@ void main() {
       isFalse,
     );
     expect(_play(countdown, 1, right: 0, wrong: 1).qualified, isFalse);
+  });
+
+  test('half of the answers in time is enough, as the goal says', () {
+    DrillResult run({required int fast}) {
+      final session = DrillSession(
+        id: DrillId.cardFlash,
+        level: drillLevels[DrillId.cardFlash]![1],
+        variant: 'hiLo',
+      );
+      for (var i = 0; i < 40; i++) {
+        session.record(true, Duration(milliseconds: i < fast ? 1200 : 1500));
+      }
+      return session.finish(
+        at: DateTime(2026),
+        elapsed: Duration.zero,
+        completed: true,
+      );
+    }
+
+    expect(run(fast: 20).qualified, isTrue);
+    expect(formatSeconds(run(fast: 20).median!), '1.2 s');
+    expect(run(fast: 19).qualified, isFalse);
+    expect(formatSeconds(run(fast: 19).median!), '1.5 s');
+  });
+
+  test('a time over its goal never reads as the goal', () {
+    String time(int ms, {bool short = false}) =>
+        formatSeconds(Duration(milliseconds: ms), short: short);
+    expect(time(0), '0.0 s');
+    expect(time(1200), '1.2 s');
+    expect(time(1201), '1.3 s');
+    expect(time(1250), '1.3 s');
+    expect(time(30060), '30.1 s');
+    expect(time(59960), '60.0 s');
+    expect(time(30000, short: true), '30 s');
+    expect(time(1500, short: true), '1.5 s');
+    // Less than a millisecond is neither kept nor shown, so it fails nobody.
+    final result = _play(
+      DrillId.deckCountdown,
+      4,
+      right: 1,
+      elapsed: const Duration(seconds: 30, microseconds: 900),
+    );
+    expect(formatSeconds(result.elapsed), '30.0 s');
+    expect(result.qualified, isTrue);
   });
 
   test('a custom run never qualifies', () {

@@ -361,14 +361,6 @@ class _ElapsedTextState extends State<ElapsedText> {
   }
 }
 
-/// '1.2 s', or '30 s' for whole seconds when [short].
-String formatSeconds(Duration d, {bool short = false}) {
-  final tenths = d.inMilliseconds ~/ 100;
-  return short && tenths % 10 == 0
-      ? '${tenths ~/ 10} s'
-      : '${tenths ~/ 10}.${tenths % 10} s';
-}
-
 /// What a full run at [level] needs to pass.
 String levelGoal(DrillId id, DrillLevel level, {bool selfPaced = false}) {
   final median = selfPaced ? null : level.maxMedian;

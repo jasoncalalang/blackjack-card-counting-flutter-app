@@ -47,7 +47,14 @@ const Set<(int total, int up)> starterDeviations = {
 
 /// One square of the strategy charts and how it is drawn.
 class _Cell {
-  _Cell(this.table, this.row, this.up, this.values, this.obvious);
+  _Cell(
+    this.table,
+    this.row,
+    this.up,
+    this.values,
+    this.obvious, {
+    this.noChips = false,
+  });
   final ChartTable table;
   final int row, up;
 
@@ -56,6 +63,10 @@ class _Cell {
 
   /// The answer matches every neighbouring square.
   final bool obvious;
+
+  /// A pair counted by its total, because it cannot be split. It is asked as a
+  /// hand with no chips left to match the bet, so it cannot be doubled either.
+  final bool noChips;
   String get id => '${table.name[0]}${row}v$up';
   bool get trivial => table == ChartTable.hard && (row >= 18 || row <= 7);
 }
@@ -96,6 +107,21 @@ class DecisionProblemGenerator {
       _Cell(ChartTable.soft, 21, up, [
         for (var v = 2; v <= 5; v++) [11, v, 10 - v],
       ], true),
+      // No other two cards make these totals.
+      for (final (table, row, card) in const [
+        (ChartTable.hard, 4, 2),
+        (ChartTable.soft, 12, 11),
+      ])
+        _Cell(
+          table,
+          row,
+          up,
+          [
+            [card, card],
+          ],
+          true,
+          noChips: true,
+        ),
     ],
   ];
 
@@ -194,7 +220,13 @@ class DecisionProblemGenerator {
 
   DecisionProblem _basicProblem(_Cell cell, {int? trueCount}) {
     _lastCell = cell.id;
-    return _problem(_pick(cell.values), cell.up, _rules, trueCount: trueCount);
+    return _problem(
+      _pick(cell.values),
+      cell.up,
+      _rules,
+      trueCount: trueCount,
+      noChips: cell.noChips,
+    );
   }
 
   bool _isObvious(ChartTable table, int row, int up) {
@@ -349,15 +381,22 @@ class DecisionProblemGenerator {
     int? trueCount,
     Deviation? entry,
     bool insurance = false,
+    bool noChips = false,
   }) {
     final cards = _deal([
       up,
       ...[...values]..shuffle(_random),
     ]);
     final hand = BlackjackHand(cards.sublist(1));
-    final legal = hand.cards.length == 2
+    var legal = hand.cards.length == 2
         ? openingActions(hand, rules)
         : _hitOrStand;
+    if (noChips) {
+      legal = legal.difference(const {
+        PlayerAction.doubleDown,
+        PlayerAction.split,
+      });
+    }
     final advisor = StrategyAdvisor(rules);
     return DecisionProblem(
       hand: hand,

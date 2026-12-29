@@ -1,6 +1,7 @@
 import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
+import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/features/drills/practice_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,7 +49,7 @@ void main() {
       ..addDrill(_result(DrillId.trueCount, 1, completed: false))
       ..addDrill(_result(DrillId.runningCount, 1, variant: 'zen'));
     await tester.pump();
-    expect(find.text('Level 2: Best 93%, 1.2 s'), findsOneWidget);
+    expect(find.text('Level 2: Best 93%, 1.3 s'), findsOneWidget);
     expect(find.text('Level 3: Best 28.4 s'), findsOneWidget);
     expect(find.text('No full run yet'), findsOneWidget);
     expect(find.text('Not tried yet'), findsNWidgets(3));
@@ -64,14 +65,11 @@ void main() {
     );
     services.stats.addDrill(_result(DrillId.trueCount, 1));
     await tester.pump();
-    expect(find.text('Level 1: Best 93%, 1.2 s'), findsOneWidget);
+    expect(find.text('Level 1: Best 93%, 1.3 s'), findsOneWidget);
   });
 
   for (final (text, route) in [
     ('Go to the table', '/table'),
-    ('Keep the count', '/table'),
-    ('Card flash', '/drill'),
-    ('Deviations', '/drill'),
     ('Count a real deck', '/counter'),
   ]) {
     testWidgets('"$text" opens $route', (tester) async {
@@ -82,6 +80,54 @@ void main() {
       expect(find.text('route:$route'), findsOneWidget);
     });
   }
+
+  Future<void> open(WidgetTester tester, String text) async {
+    await pumpScreen(tester, const PracticeScreen());
+    await tester.ensureVisible(find.text(text));
+    await tester.tap(find.text(text));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('each drill opens its own setup', (tester) async {
+    for (final id in DrillId.values) {
+      await open(tester, id.title);
+      final args = routeArguments(tester, '/drill')! as DrillArgs;
+      expect((args.id, args.level), (id, null));
+    }
+  });
+
+  testWidgets('each stage opens the table for it', (tester) async {
+    for (final preset in TablePreset.values) {
+      if (preset == TablePreset.custom) continue;
+      await open(tester, preset.title);
+      expect(routeArguments(tester, '/table'), preset);
+    }
+    await open(tester, 'Go to the table');
+    expect(routeArguments(tester, '/table'), isNull);
+  });
+
+  testWidgets('a finished run without a best says what was missing', (
+    tester,
+  ) async {
+    for (final (result, words) in [
+      (
+        _result(DrillId.deckCountdown, 1, correct: 0, attempts: 1),
+        'No exact count yet',
+      ),
+      (_result(DrillId.cardFlash, 1, correct: 0), 'No right answers yet'),
+      (
+        _result(DrillId.runningCount, 0, correct: 9, attempts: 10),
+        'No level finished yet',
+      ),
+      (_result(DrillId.cardFlash, 1, completed: false), 'No full run yet'),
+    ]) {
+      final services = await pumpScreen(tester, const PracticeScreen());
+      services.stats.addDrill(result);
+      await tester.pump();
+      expect(find.text(words), findsOneWidget);
+      expect(find.text('Not tried yet'), findsNWidgets(5));
+    }
+  });
 
   testWidgets('tap targets are labelled and large enough', (tester) async {
     final handle = tester.ensureSemantics();

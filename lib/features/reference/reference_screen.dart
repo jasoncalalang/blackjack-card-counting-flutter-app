@@ -43,7 +43,10 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   }
 
   Widget _page(ReferenceTab tab) => switch (tab) {
-    ReferenceTab.strategy => StrategyPage(cell: widget.args.cell),
+    ReferenceTab.strategy => StrategyPage(
+      cell: widget.args.cell,
+      rules: widget.args.rules,
+    ),
     ReferenceTab.systems => const SystemsPage(),
     ReferenceTab.deviations => const DeviationsPage(),
     ReferenceTab.glossary => GlossaryPage(term: widget.args.term),

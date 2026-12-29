@@ -144,9 +144,13 @@ class _DecisionViewState extends State<DecisionView>
     }
   }
 
+  /// The chart follows the settings, unless this run has rules of its own.
   void _openChart() => Navigator.of(context).pushNamed(
     AppRoutes.reference,
-    arguments: ReferenceArgs(cell: _problem.cell),
+    arguments: ReferenceArgs(
+      cell: _problem.cell,
+      rules: _rules == services.settings.value.rules ? null : _rules,
+    ),
   );
 
   @override
@@ -248,6 +252,7 @@ class _Stimulus extends StatelessWidget {
     final notes = [
       rules.summary,
       if (rules.decks <= 2) 'Multi-deck chart. Small differences apply.',
+      if (_noChips(problem)) 'You have no chips left to double or split',
       if (selfPaced) 'Self-paced while your screen reader is on',
     ];
     // Read out as one sentence when the next hand comes up.
@@ -381,6 +386,10 @@ class _Cards extends StatelessWidget {
 
 String _capital(String s) => s[0].toUpperCase() + s.substring(1);
 
+/// A pair that would be split if there were chips for it.
+bool _noChips(DecisionProblem p) =>
+    p.hand.isPair && !p.legal.contains(PlayerAction.split);
+
 /// 'Dealer shows 10 of spades. You have 9 of clubs, 7 of hearts, hard 16. True
 /// count +2.'
 String _situation(DecisionProblem p) => [
@@ -391,6 +400,7 @@ String _situation(DecisionProblem p) => [
     'Running count ${signed(running)}, ${decksText(p.decksLeft!)} left.'
   else if (p.trueCount case final count?)
     'True count ${signed(count)}.',
+  if (_noChips(p)) 'You have no chips left to double or split.',
 ].join(' ');
 
 String _insuranceLabel(bool take) => take ? 'Take insurance' : 'No insurance';

@@ -1,5 +1,6 @@
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
+import 'package:ace_count/core/rules.dart';
 
 abstract final class AppRoutes {
   static const shell = '/';
@@ -52,8 +53,14 @@ class DrillArgs {
 enum ReferenceTab { strategy, systems, deviations, glossary }
 
 class ReferenceArgs {
-  const ReferenceArgs({this.tab = ReferenceTab.strategy, this.cell, this.term});
+  const ReferenceArgs({
+    this.tab = ReferenceTab.strategy,
+    this.cell,
+    this.rules,
+    this.term,
+  });
   final ReferenceTab tab;
   final String? cell; // cellKey to highlight
+  final GameRules? rules; // for the strategy charts, instead of the setting
   final String? term; // glossary id to open
 }

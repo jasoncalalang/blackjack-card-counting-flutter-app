@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/state/stores.dart';
@@ -6,15 +8,12 @@ import 'package:ace_count/state/stores.dart';
 String plural(int n, String one, [String? many]) =>
     '$n ${n == 1 ? one : many ?? '${one}s'}';
 
-String seconds(Duration d) =>
-    '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
-
 typedef Trend = ({List<double> values, String end, String summary});
 
 /// What the progress page says about one drill, for the counting system or the
 /// rules in use now. Self-paced and timed runs are read together.
 class DrillRecord {
-  DrillRecord._(this.id, this.runs, this.passed, this._best);
+  DrillRecord._(this.id, this.runs, this.count, this.passed, this._best);
 
   factory DrillRecord.read(StatsStore stats, AppSettings settings, DrillId id) {
     // The first entry covers runs outside the levels, such as reviews.
@@ -31,10 +30,11 @@ class DrillRecord {
             ),
         ],
     };
-    var passed = 0;
+    var passed = 0, count = 0;
     DrillResult? best;
     for (final MapEntry(key: level, value: keys) in variants.entries) {
       for (final v in keys) {
+        count += stats.runs(id, v, level);
         if (level == 0) continue;
         final status = stats.status(id, v, level);
         if (status == SkillStatus.proficient ||
@@ -42,30 +42,27 @@ class DrillRecord {
           passed = level;
         }
         final b = stats.best(id, v, level);
-        if (b != null && (best == null || b.level > best.level)) best = b;
+        if (b == null) continue;
+        if (best == null || b.level > best.level || b.beats(best)) best = b;
       }
     }
-    return DrillRecord._(
-      id,
-      [
-        for (final r in stats.history(id: id, limit: 300))
-          if ((variants[r.level]?.contains(r.variant) ?? false) &&
-              r.attempts > 0)
-            r,
-      ],
-      passed,
-      best,
-    );
+    final runs = [
+      for (final r in stats.history(id: id, limit: 300))
+        if ((variants[r.level]?.contains(r.variant) ?? false) && r.attempts > 0)
+          r,
+    ];
+    return DrillRecord._(id, runs, max(count, runs.length), passed, best);
   }
 
   static const minTrend = 5, maxTrend = 20;
 
   final DrillId id;
   final List<DrillResult> runs; // newest first, runs ended early included
+  final int count; // every run so far; [runs] holds only the kept ones
   final int passed; // highest level passed, 0 for none
   final DrillResult? _best; // at the highest level finished
 
-  bool get tried => runs.isNotEmpty || _best != null;
+  bool get tried => count > 0 || _best != null;
 
   String get levelText => passed == 0
       ? 'No level passed yet'
@@ -88,7 +85,7 @@ class DrillRecord {
 
   static String _score(DrillResult r) {
     if (r.id != DrillId.deckCountdown) return percent(r.accuracy);
-    return r.correct > 0 ? seconds(r.elapsed) : 'Count was off';
+    return r.correct > 0 ? formatSeconds(r.elapsed) : 'Count was off';
   }
 
   /// Accuracy per run, or seconds per exact count for the deck countdown.

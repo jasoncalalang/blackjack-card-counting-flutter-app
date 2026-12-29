@@ -31,7 +31,7 @@ class DrillLevel {
   final String summary;
   final int items; // questions in a run
   final int pass; // correct answers needed
-  final Duration? maxMedian; // median answer time needed
+  final Duration? maxMedian; // half the answers must be this fast
   final Duration? answerLimit; // per question
   final int perFlash, cardsPerItem;
   final Duration? interval; // between flashes
@@ -212,6 +212,16 @@ class DrillResult {
   final DateTime at;
   double get accuracy =>
       attempts == 0 ? 0 : correct / attempts; // 0 when attempts is 0
+
+  /// Accuracy first, then the time: the whole run for the countdown, the median
+  /// for the others. For results of the same drill and level.
+  bool beats(DrillResult other) {
+    if (accuracy != other.accuracy) return accuracy > other.accuracy;
+    if (id == DrillId.deckCountdown) return elapsed < other.elapsed;
+    final mine = median, theirs = other.median;
+    return mine != null && (theirs == null || mine < theirs);
+  }
+
   Map<String, Object?> toJson() => {
     'id': id.name,
     'variant': variant,
@@ -272,6 +282,15 @@ class DrillResult {
 /// '96%'. Rounded down, so that only a perfect score reads 100%.
 String percent(double share) => '${(share * 100 + 1e-9).floor()}%';
 
+/// '1.2 s', or '30 s' for whole seconds when [short]. Rounded up, so that a time
+/// over its goal never reads as the goal.
+String formatSeconds(Duration d, {bool short = false}) {
+  final tenths = (d.inMilliseconds + 99) ~/ 100;
+  return short && tenths % 10 == 0
+      ? '${tenths ~/ 10} s'
+      : '${tenths ~/ 10}.${tenths % 10} s';
+}
+
 /// Scoring shared by every drill. A self-paced run is scored on accuracy only.
 class DrillSession {
   DrillSession({required this.id, required this.level, required this.variant});
@@ -291,13 +310,12 @@ class DrillSession {
     if (_streak > _bestStreak) _bestStreak = _streak;
   }
 
+  /// The shortest time that at least half of the answers kept to. Goals ask for
+  /// just that, so the middle two are not averaged.
   Duration? get _median {
     if (_times.isEmpty) return null;
     final sorted = [..._times]..sort();
-    final mid = sorted.length ~/ 2;
-    return sorted.length.isOdd
-        ? sorted[mid]
-        : (sorted[mid - 1] + sorted[mid]) ~/ 2;
+    return sorted[(sorted.length - 1) ~/ 2];
   }
 
   DrillResult finish({
@@ -309,6 +327,10 @@ class DrillSession {
     final timed = !isSelfPaced(variant);
     final maxMedian = timed ? level.maxMedian : null;
     final target = timed ? level.target : null;
+    // Whole milliseconds, as times are kept and shown.
+    bool within(Duration? time, Duration? goal) =>
+        goal == null ||
+        (time != null && time.inMilliseconds <= goal.inMilliseconds);
     return DrillResult(
       id: id,
       variant: variant,
@@ -324,8 +346,8 @@ class DrillSession {
           completed &&
           level.number > 0 &&
           correct >= level.pass &&
-          (maxMedian == null || (median != null && median <= maxMedian)) &&
-          (target == null || elapsed <= target),
+          within(median, maxMedian) &&
+          within(elapsed, target),
     );
   }
 }

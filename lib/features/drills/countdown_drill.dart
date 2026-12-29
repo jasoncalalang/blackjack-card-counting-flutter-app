@@ -1,6 +1,7 @@
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/diagnosis.dart';
 import 'package:ace_count/core/drills/count_problems.dart';
+import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/features/drills/drill_shell.dart';
 import 'package:ace_count/features/drills/running_count_drill.dart';
 import 'package:ace_count/ui/ui.dart';

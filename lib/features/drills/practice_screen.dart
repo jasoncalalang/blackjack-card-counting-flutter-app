@@ -151,10 +151,18 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final variants = {
       for (final level in drillLevels[id]!) variantOf(context, id, level),
     };
-    final tried = stats
-        .history(id: id, limit: 300)
-        .any((r) => variants.contains(r.variant));
-    return tried ? 'No full run yet' : 'Not tried yet';
+    final runs = [
+      for (final r in stats.history(id: id, limit: 300))
+        if (variants.contains(r.variant)) r,
+    ];
+    if (runs.isEmpty) return 'Not tried yet';
+    final full = runs.where((r) => r.completed);
+    if (full.isEmpty) return 'No full run yet';
+    // Level 0 is a review or the learner's own pace.
+    if (full.every((r) => r.level == 0)) return 'No level finished yet';
+    return id == DrillId.deckCountdown
+        ? 'No exact count yet'
+        : 'No right answers yet';
   }
 
   Widget _counter(BuildContext context) {

@@ -135,6 +135,41 @@ void main() {
       expect(read(stats, DrillId.trueCount, ko).runs, hasLength(1));
     });
 
+    test('the better of a timed and a self-paced run is the best', () {
+      for (final (timed, own, best) in [(5, 10, '100%'), (9, 5, '90%')]) {
+        final both = StatsStore(MemoryKeyValueStore())
+          ..addDrill(result(DrillId.cardFlash, correct: timed))
+          ..addDrill(
+            result(DrillId.cardFlash, variant: 'hiLo-self', correct: own),
+          );
+        expect(read(both, DrillId.cardFlash).bestText, '$best, level 1');
+      }
+      // A higher level still comes first.
+      stats
+        ..addDrill(result(DrillId.cardFlash, level: 2, correct: 6))
+        ..addDrill(
+          result(DrillId.cardFlash, variant: 'hiLo-self', correct: 10),
+        );
+      expect(read(stats, DrillId.cardFlash).bestText, '60%, level 2');
+    });
+
+    test('other drills do not take away runs', () {
+      for (var i = 0; i < 20; i++) {
+        stats
+          ..addDrill(result(DrillId.trueCount))
+          ..addDrill(result(DrillId.runningCount, completed: false));
+      }
+      for (var i = 0; i < 300; i++) {
+        stats.addDrill(result(DrillId.cardFlash));
+      }
+      final trueCount = read(stats, DrillId.trueCount);
+      expect((trueCount.count, trueCount.lastText), (20, '90%, level 1'));
+      expect(trueCount.trend, isNotNull);
+      final running = read(stats, DrillId.runningCount);
+      expect((running.count, running.tried), (20, true));
+      expect(read(stats, DrillId.cardFlash).count, 300);
+    });
+
     test('trend needs five runs and keeps the last twenty', () {
       for (var i = 0; i < 4; i++) {
         stats.addDrill(result(DrillId.cardFlash, correct: 5));

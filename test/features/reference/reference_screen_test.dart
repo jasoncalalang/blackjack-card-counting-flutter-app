@@ -92,6 +92,35 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('follows the rules of the drill that opened it', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        const ReferenceScreen(
+          args: ReferenceArgs(
+            cell: 'h15v9',
+            rules: GameRules(lateSurrender: true),
+          ),
+        ),
+      );
+      expect(
+        find.text(
+          'For this drill: 6 decks, S17, double after split, late surrender',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Change'), findsNothing);
+      await press(tester, find.text('Hard 15 against 9: hit'));
+      expect(
+        find.text('Surrender at true +2 or higher. Below that, hit.'),
+        findsOneWidget,
+      );
+      await press(tester, find.byTooltip('Close'));
+      await press(tester, find.text('Look up a hand'));
+      expect(find.textContaining('Surrender at true +2'), findsOneWidget);
+    });
+
     testWidgets('looks up a hand without the grid', (tester) async {
       await pumpScreen(tester, const ReferenceScreen());
       await press(tester, find.text('Look up a hand'));
@@ -107,6 +136,22 @@ void main() {
       expect(find.text('Split.'), findsWidgets);
       final answer = tester.widget<CellAnswer>(find.byType(CellAnswer));
       expect(answer.cell, (table: ChartTable.pair, row: 8, up: 11));
+    });
+
+    testWidgets('the pinned dealer row opens no hand', (tester) async {
+      await pumpScreen(
+        tester,
+        const ReferenceScreen(),
+        size: const Size(320, 568),
+      );
+      await tester.drag(find.byType(StrategyGrid), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      final four = find
+          .descendant(of: find.byType(StrategyGrid), matching: find.text('4'))
+          .first;
+      await tester.tap(four);
+      await tester.pumpAndSettle();
+      expect(find.byType(CellAnswer), findsNothing);
     });
 
     testWidgets('opens on the requested cell', (tester) async {

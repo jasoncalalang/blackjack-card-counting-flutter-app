@@ -380,29 +380,33 @@ class TableStats {
 class _Skill {
   DrillResult? best;
 
+  /// Runs with at least one answer, ended early or not.
+  int runs = 0;
+
   /// The first two local days with a qualified run; two are enough to master.
   final List<String> days = [];
 
   void add(DrillResult r) {
+    if (r.attempts > 0) runs++;
     if (!r.completed) return;
     final old = best;
-    if (old == null || _beats(r, old)) best = r;
+    if (old == null || r.beats(old)) best = r;
     if (!r.qualified || r.level == 0 || days.length == 2) return;
     final at = r.at.toLocal();
     final day = '${at.year}-${at.month}-${at.day}';
     if (!days.contains(day)) days.add(day);
   }
 
-  static bool _beats(DrillResult a, DrillResult b) {
-    if (a.accuracy != b.accuracy) return a.accuracy > b.accuracy;
-    if (a.id == DrillId.deckCountdown) return a.elapsed < b.elapsed;
-    final am = a.median, bm = b.median;
-    return am != null && (bm == null || am < bm);
-  }
+  Map<String, Object?> toJson() => {
+    'best': best?.toJson(),
+    'days': days,
+    'runs': runs,
+  };
 
-  Map<String, Object?> toJson() => {'best': best?.toJson(), 'days': days};
-  static _Skill fromJson(Map<Object?, Object?> json) {
-    final skill = _Skill();
+  /// [known]: the runs in the history, for data saved by version 1.0.0, which
+  /// did not count them.
+  static _Skill fromJson(Map<Object?, Object?> json, {required int known}) {
+    final skill = _Skill()..runs = max(known, _count(json['runs']));
     final best = DrillResult.fromJson(json['best']);
     if (best != null && best.completed) skill.best = best;
     if (json['days'] case final List<Object?> days) {
@@ -420,6 +424,24 @@ class _Stats {
   final Map<String, Map<String, CellRecord>> cells = {}; // by rules, then cell
   TableStats table = const TableStats();
 
+  void addDrill(DrillResult result) {
+    drills.insert(0, result);
+    if (drills.length > maxDrills) drills.removeAt(_spare());
+    (skills[_keyOf(result)] ??= _Skill()).add(result);
+  }
+
+  /// The oldest run of whatever has the most runs, so that practising one drill
+  /// does not push the others out.
+  int _spare() {
+    final runs = <(DrillId, String), int>{};
+    for (final r in drills) {
+      runs.update((r.id, r.variant), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final most = runs.values.reduce(max);
+    return drills.lastIndexWhere((r) => runs[(r.id, r.variant)] == most);
+  }
+
+  static String _keyOf(DrillResult r) => skillKey(r.id, r.variant, r.level);
   static String skillKey(DrillId id, String variant, int level) =>
       '${id.name}/$variant/$level';
 
@@ -443,10 +465,15 @@ class _Stats {
         drills.map(DrillResult.fromJson).nonNulls.take(maxDrills),
       );
     }
+    final known = <String, int>{};
+    for (final r in stats.drills) {
+      if (r.attempts == 0) continue;
+      known.update(_keyOf(r), (n) => n + 1, ifAbsent: () => 1);
+    }
     if (data['skills'] case final Map<Object?, Object?> skills) {
       for (final MapEntry(:key, :value) in skills.entries) {
         if (key is String && value is Map) {
-          stats.skills[key] = _Skill.fromJson(value);
+          stats.skills[key] = _Skill.fromJson(value, known: known[key] ?? 0);
         }
       }
     }
@@ -482,12 +509,9 @@ class StatsStore extends _SavedStore<_Stats> {
   int get clears => _clears;
   int _chipResets = 0, _clears = 0;
 
-  void addDrill(DrillResult result) => _apply(() {
-    final drills = _state.drills..insert(0, result);
-    if (drills.length > _Stats.maxDrills) drills.length = _Stats.maxDrills;
-    final key = _Stats.skillKey(result.id, result.variant, result.level);
-    (_state.skills[key] ??= _Skill()).add(result);
-  }); // newest 300 kept; bests and qualified days kept separately
+  /// Keeps 300 runs. Bests, qualified days and the number of runs are kept
+  /// separately.
+  void addDrill(DrillResult result) => _apply(() => _state.addDrill(result));
 
   _Skill? _skill(DrillId id, String variant, int level) =>
       _state.skills[_Stats.skillKey(id, variant, level)];
@@ -503,6 +527,10 @@ class StatsStore extends _SavedStore<_Stats> {
       .where((r) => id == null || r.id == id)
       .take(limit)
       .toList(); // newest first
+
+  /// Every run with an answer, also those that have left the [history].
+  int runs(DrillId id, String variant, int level) =>
+      _skill(id, variant, level)?.runs ?? 0;
   SkillStatus status(DrillId id, String variant, int level) =>
       switch (_skill(id, variant, level)?.days.length) {
         null => SkillStatus.fresh,

@@ -12,10 +12,11 @@ const _tableNames = {
   ChartTable.pair: 'Pairs',
 };
 
-/// Basic strategy for the rules in Settings.
+/// Basic strategy for [rules], or for the rules in Settings.
 class StrategyPage extends StatefulWidget {
-  const StrategyPage({super.key, this.cell});
+  const StrategyPage({super.key, this.cell, this.rules});
   final String? cell; // cellKey to highlight
+  final GameRules? rules; // of the drill that opened it, when they differ
 
   @override
   State<StrategyPage> createState() => _StrategyPageState();
@@ -24,6 +25,9 @@ class StrategyPage extends StatefulWidget {
 class _StrategyPageState extends State<StrategyPage> {
   late ChartCell? _marked = parseCell(widget.cell);
   late ChartTable _table = _marked?.table ?? ChartTable.hard;
+
+  GameRules _rules(BuildContext context) =>
+      widget.rules ?? SettingsScope.of(context).rules;
 
   static String _rulesText(GameRules r) => [
     r.decks == 1 ? '1 deck' : '${r.decks} decks',
@@ -38,8 +42,7 @@ class _StrategyPageState extends State<StrategyPage> {
     showAceSheet<void>(
       context,
       title: describeCell(table, row, up),
-      builder: (context) =>
-          CellAnswer(cell: cell, rules: SettingsScope.of(context).rules),
+      builder: (context) => CellAnswer(cell: cell, rules: _rules(context)),
     );
   }
 
@@ -48,6 +51,7 @@ class _StrategyPageState extends State<StrategyPage> {
     title: 'Look up a hand',
     builder: (context) => _HandLookup(
       start: _marked ?? (table: ChartTable.hard, row: 16, up: 10),
+      rules: _rules(context),
     ),
   );
 
@@ -65,7 +69,7 @@ class _StrategyPageState extends State<StrategyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final rules = SettingsScope.of(context).rules;
+    final rules = _rules(context);
     final text = Theme.of(context).textTheme;
     final muted = text.bodySmall!.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -74,7 +78,10 @@ class _StrategyPageState extends State<StrategyPage> {
     final stacked = MediaQuery.sizeOf(context).width >= 840;
     return ReferencePage(
       children: [
-        InForce(text: _rulesText(rules), changes: 'table rules'),
+        if (widget.rules == null)
+          InForce(text: _rulesText(rules), changes: 'table rules')
+        else
+          Text('For this drill: ${_rulesText(rules)}', style: text.titleSmall),
         Text(
           rules.hitSoft17
               ? 'H17: the dealer hits soft 17.'
@@ -135,8 +142,9 @@ class _StrategyPageState extends State<StrategyPage> {
 
 /// The chart without the grid: pick the hand and the dealer's card.
 class _HandLookup extends StatefulWidget {
-  const _HandLookup({required this.start});
+  const _HandLookup({required this.start, required this.rules});
   final ChartCell start;
+  final GameRules rules;
 
   @override
   State<_HandLookup> createState() => _HandLookupState();
@@ -153,11 +161,10 @@ class _HandLookupState extends State<_HandLookup> {
 
   void _changed(VoidCallback change) {
     setState(change);
-    final rules = AppScope.of(context).settings.value.rules;
     announce(
       context,
       '${describeCell(_hand.table, _hand.row, _up)}, '
-      '${describeCode(chartCode(_hand.table, _hand.row, _up, rules))}',
+      '${describeCode(chartCode(_hand.table, _hand.row, _up, widget.rules))}',
     );
   }
 
@@ -207,7 +214,7 @@ class _HandLookupState extends State<_HandLookup> {
         liveRegion: !MediaQuery.supportsAnnounceOf(context),
         child: CellAnswer(
           cell: (table: _hand.table, row: _hand.row, up: _up),
-          rules: SettingsScope.of(context).rules,
+          rules: widget.rules,
         ),
       ),
     ],

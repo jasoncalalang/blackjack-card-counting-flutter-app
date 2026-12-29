@@ -62,6 +62,11 @@ Future<AppServices> pumpScreen(
   return services;
 }
 
+/// The arguments the route now on screen was opened with. For the pages
+/// [pumpScreen] shows in place of the real ones.
+Object? routeArguments(WidgetTester tester, String name) =>
+    ModalRoute.of(tester.element(find.text('route:$name')))!.settings.arguments;
+
 /// Runs [body] for the UX section 9 sizes at text scale 1 and 2, both themes.
 void testLayouts(
   String name,
