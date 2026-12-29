@@ -11,6 +11,8 @@ enum CountingSystem {
 
   const CountingSystem(this.label);
   final String label;
+
+  /// What one card of [rank] adds to the running count.
   int tag(Rank rank) => switch (this) {
     CountingSystem.hiLo => switch (rank.value) {
       <= 6 => 1,
@@ -42,23 +44,30 @@ enum CountingSystem {
       _ => 0,
     },
   };
+
+  /// Ascending, e.g. [-1, 0, 1].
   List<int> get distinctTags =>
-      {for (final r in Rank.values) tag(r)}.toList()
-        ..sort(); // ascending, e.g. [-1, 0, 1]
-  bool get isBalanced => this != CountingSystem.ko; // all but ko
-  bool get usesTrueCount => isBalanced; // == isBalanced
-  int initialRunningCount(int decks) => this == CountingSystem.ko
-      ? 4 - 4 * decks
-      : 0; // ko: 4 - 4 * decks, else 0
-  int get fullDeckSum => this == CountingSystem.ko ? 4 : 0; // 0, ko 4
-  int get level => this == CountingSystem.omegaII || this == CountingSystem.zen
-      ? 2
-      : 1; // 1 or 2
+      {for (final r in Rank.values) tag(r)}.toList()..sort();
+
+  /// A full deck sums to zero. True for all but KO.
+  bool get isBalanced => this != CountingSystem.ko;
+  bool get usesTrueCount => isBalanced;
+
+  /// KO starts below zero so that the count ends at +4 for any shoe size.
+  int initialRunningCount(int decks) =>
+      this == CountingSystem.ko ? 4 - 4 * decks : 0;
+  int get fullDeckSum => this == CountingSystem.ko ? 4 : 0;
+
+  /// The largest tag size, 1 or 2.
+  int get level =>
+      this == CountingSystem.omegaII || this == CountingSystem.zen ? 2 : 1;
+
+  /// Roughly how large this count runs against Hi-Lo. Bet advice only.
   double get hiLoScale => switch (this) {
     CountingSystem.hiLo || CountingSystem.ko => 1,
     CountingSystem.hiOptI => 0.9,
     CountingSystem.omegaII || CountingSystem.zen => 1.8,
-  }; // hiLo 1, ko 1, hiOptI 0.9, omegaII 1.8, zen 1.8. Approximate; bet advice only.
+  };
 }
 
 enum TrueCountRounding { floor, truncate }
@@ -76,9 +85,12 @@ int estimatedCards(int cardsRemaining, DeckEstimate estimate) {
   return max(step, (cardsRemaining + step ~/ 2) ~/ step * step);
 }
 
-int cardsFromDecks(double decks) => (decks * 52).round(); // 3.5 -> 182
+/// 3.5 decks are 182 cards.
+int cardsFromDecks(double decks) => (decks * 52).round();
 
-/// Integer arithmetic only. floor: (a - a % n) ~/ n with a = running * 52.
+/// Running count per deck left, as a whole number.
+///
+/// Integer arithmetic only, so exact divisions never round wrongly. floor: (a - a % n) ~/ n with a = running * 52.
 int trueCount({
   required int running,
   required int cardsRemaining,
@@ -100,17 +112,20 @@ double trueCountExact({
   DeckEstimate estimate = DeckEstimate.exact,
 }) => running * 52 / estimatedCards(cardsRemaining, estimate);
 
-String signed(num v) => v == 0
-    ? '0'
-    : (v > 0 ? '+$v' : '\u2212${v.abs()}'); // '+3', '−4' (U+2212), '0'
-String spokenSigned(num v) => v == 0
-    ? 'zero'
-    : (v > 0 ? 'plus $v' : 'minus ${v.abs()}'); // 'plus 3', 'minus 4', 'zero'
+/// '+3', '−4' (with U+2212) or '0'.
+String signed(num v) => v == 0 ? '0' : (v > 0 ? '+$v' : '\u2212${v.abs()}');
+
+/// 'plus 3', 'minus 4' or 'zero'.
+String spokenSigned(num v) =>
+    v == 0 ? 'zero' : (v > 0 ? 'plus $v' : 'minus ${v.abs()}');
+
+/// '4.5' or '4'.
 String formatDecks(double decks) {
   final s = decks.toStringAsFixed(1);
   return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
-} // '4.5', '4'
+}
 
+/// A running count with undo, starting at the system's initial count.
 class RunningCounter {
   RunningCounter({required this.system, required this.decks})
     : _running = system.initialRunningCount(decks);
@@ -120,23 +135,29 @@ class RunningCounter {
   final int decks;
   int get running => _running;
   int get cardsSeen => _tags.length;
-  int get cardsRemaining =>
-      max(0, decks * 52 - cardsSeen); // decks * 52 - seen, at least 0
+
+  /// Never below zero, even when more cards are entered than the shoe holds.
+  int get cardsRemaining => max(0, decks * 52 - cardsSeen);
+
   void see(PlayingCard card) => addTag(system.tag(card.rank));
   void seeAll(Iterable<PlayingCard> cards) => cards.forEach(see);
+
+  /// Manual entry; counts one card.
   void addTag(int tag) {
     _tags.add(tag);
     _running += tag;
-  } // manual entry; counts one card
+  }
 
+  /// Takes back the last card. False when there is nothing to undo.
   bool undo() {
     if (_tags.isEmpty) return false;
     _running -= _tags.removeLast();
     return true;
-  } // false when there is nothing to undo
+  }
 
+  /// Back to the initial running count of a fresh shoe.
   void reset() {
     _tags.clear();
     _running = system.initialRunningCount(decks);
-  } // to initialRunningCount
+  }
 }

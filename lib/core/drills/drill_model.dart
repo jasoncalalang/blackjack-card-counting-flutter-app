@@ -318,19 +318,32 @@ class DrillSession {
   }
 }
 
+/// The rules a deviation run is played under. The Fab 4 are surrenders, so
+/// level 3 always allows surrender.
+GameRules deviationRules(DrillLevel level, GameRules rules) =>
+    level.number == 3 ? rules.copyWith(lateSurrender: true) : rules;
+
 /// Counting drills vary by system, decision drills by rules. selfPaced adds a
-/// suffix so screen-reader runs keep separate bests.
+/// suffix so screen-reader runs keep separate bests. The true count drill uses
+/// Hi-Lo when [system] has no true count. Pass the [level], because it can
+/// change the rules: see [deviationRules].
 String drillVariant(
   DrillId id, {
   required CountingSystem system,
   required GameRules rules,
+  DrillLevel? level,
   bool selfPaced = false,
 }) {
   final base = switch (id) {
+    DrillId.trueCount when !system.usesTrueCount => CountingSystem.hiLo.name,
     DrillId.cardFlash ||
     DrillId.runningCount ||
     DrillId.deckCountdown ||
     DrillId.trueCount => system.name,
+    DrillId.deviations when level != null => deviationRules(
+      level,
+      rules,
+    ).statKey,
     DrillId.basicStrategy || DrillId.deviations => rules.statKey,
   };
   return selfPaced ? '$base-self' : base;

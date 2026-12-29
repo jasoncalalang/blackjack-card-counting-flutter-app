@@ -10,7 +10,7 @@ enum Suit {
     Suit.diamonds => '♦',
     Suit.hearts => '♥',
     Suit.spades => '♠',
-  }; // '♣'
+  };
 }
 
 enum Rank {
@@ -31,7 +31,9 @@ enum Rank {
   const Rank(this.value, this.label);
   final int value; // blackjack value, ace = 11
   final String label;
-  bool get isTen => value == 10; // 10, J, Q, K
+
+  /// 10, J, Q and K.
+  bool get isTen => value == 10;
   bool get isAce => this == Rank.ace;
 }
 
@@ -41,14 +43,18 @@ class PlayingCard {
   final Rank rank;
   final Suit suit;
   int get value => rank.value;
-  String get label => '${rank.label}${suit.symbol}'; // 'Q♠'
+
+  /// 'Q♠'.
+  String get label => '${rank.label}${suit.symbol}';
+
+  /// 'queen of spades', for screen readers.
   String get spoken {
     final name = switch (rank) {
       Rank.jack || Rank.queen || Rank.king || Rank.ace => rank.name,
       _ => rank.label,
     };
     return '$name of ${suit.name}';
-  } // 'queen of spades'
+  }
 
   /// 'Ts', 'AH', '10d'. FormatException otherwise.
   static PlayingCard parse(String code) {
@@ -74,6 +80,8 @@ class PlayingCard {
     for (final c in codes.split(RegExp(r'\s+')))
       if (c.isNotEmpty) parse(c),
   ];
+
+  /// The 52 cards in a fixed order: suit by suit, two to ace.
   static List<PlayingCard> deck() => [
     for (final s in Suit.values)
       for (final r in Rank.values) PlayingCard(r, s),
@@ -85,5 +93,5 @@ class PlayingCard {
   @override
   int get hashCode => Object.hash(rank, suit);
   @override
-  String toString() => label; // 52, fixed order
+  String toString() => label;
 }

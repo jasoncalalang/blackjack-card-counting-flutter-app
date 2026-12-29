@@ -1,7 +1,12 @@
 import 'dart:math';
 
+import 'package:ace_count/core/bet_advice.dart';
+import 'package:ace_count/core/cards.dart';
 import 'package:ace_count/core/counting.dart';
+import 'package:ace_count/core/hand.dart';
 import 'package:ace_count/core/routes.dart';
+import 'package:ace_count/core/rules.dart';
+import 'package:ace_count/core/strategy/advisor.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 
 const int coreLessonCount = 12;
@@ -319,11 +324,98 @@ class GeneratedTagStep extends LessonStep {
 
 /// Turns generated steps into CountStep or TagStep; returns others unchanged.
 /// Count rule: real shuffled deck, |answer| <= 6, has a high and a low card.
-LessonStep resolveStep(LessonStep step, Random random) =>
-    throw UnimplementedError();
+LessonStep resolveStep(LessonStep step, Random random) => switch (step) {
+  GeneratedCountStep() => _resolveCount(step, random),
+  GeneratedTagStep() => _resolveTag(step, random),
+  _ => step,
+};
+
+CountStep _resolveCount(GeneratedCountStep step, Random random) {
+  while (true) {
+    final cards = (PlayingCard.deck()..shuffle(random)).sublist(0, step.cards);
+    final tags = [for (final c in cards) CountingSystem.hiLo.tag(c.rank)];
+    final sum = tags.fold(0, (a, b) => a + b);
+    if (sum.abs() > 6 || !tags.contains(1) || !tags.contains(-1)) continue;
+    final size = step.pairs ? 2 : cards.length;
+    final plus = tags.where((t) => t == 1).length;
+    final minus = tags.where((t) => t == -1).length;
+    return CountStep(
+      step.id,
+      step.title,
+      [
+        for (var i = 0; i < cards.length; i += size)
+          cards.sublist(i, min(i + size, cards.length)).map(_code).join(' '),
+      ],
+      together: step.pairs,
+      note:
+          'Low cards: $plus. High cards: $minus. '
+          '$plus take away $minus is ${signed(sum)}.',
+    );
+  }
+}
+
+TagStep _resolveTag(GeneratedTagStep step, Random random) {
+  final (bool Function(Rank) inPool, note) = switch (step.pool) {
+    TagPool.low => ((Rank r) => r.value <= 6, '2, 3, 4, 5 and 6 count +1.'),
+    TagPool.neutral => (
+      (Rank r) => r.value >= 7 && r.value <= 9,
+      '7, 8 and 9 count 0.',
+    ),
+    TagPool.ace => (
+      (Rank r) => r.isAce,
+      'An ace is a high card in Hi-Lo: always \u22121.',
+    ),
+    TagPool.ten => ((Rank r) => r.isTen, '10, J, Q and K count \u22121.'),
+  };
+  final pool = [
+    for (final c in PlayingCard.deck())
+      if (inPool(c.rank)) c,
+  ];
+  final card = pool[random.nextInt(pool.length)];
+  return TagStep(step.id, step.title, _code(card), note: note);
+}
+
+/// The text form that [PlayingCard.parse] reads, such as 'Th'.
+String _code(PlayingCard card) =>
+    '${card.rank == Rank.ten ? 'T' : card.rank.label}${card.suit.name[0]}';
 
 /// Derived answers, all under GameRules.lesson and floor rounding.
-int countAnswer(CountStep step) => throw UnimplementedError();
-int trueCountAnswer(TrueCountStep step) => throw UnimplementedError();
-PlayerAction decisionAnswer(DecisionCase c) => throw UnimplementedError();
-int betAnswer(BetStep step) => throw UnimplementedError();
+int countAnswer(CountStep step) =>
+    [for (final group in step.groups) ...PlayingCard.parseAll(group)]
+        .fold(step.start, (sum, card) => sum + step.system.tag(card.rank));
+
+int trueCountAnswer(TrueCountStep step) => trueCount(
+  running: step.running,
+  cardsRemaining: cardsFromDecks(step.decksLeft),
+);
+
+PlayerAction decisionAnswer(DecisionCase c) {
+  final hand = BlackjackHand(PlayingCard.parseAll(c.hand));
+  return const StrategyAdvisor(GameRules.lesson)
+      .advise(
+        hand: hand,
+        dealerUp: PlayingCard.parse(c.up).rank,
+        legal: hand.cards.length == 2
+            ? openingActions(hand, GameRules.lesson)
+            : const {PlayerAction.hit, PlayerAction.stand},
+        trueCount: c.trueCount,
+      )
+      .action;
+}
+
+/// Whether to take insurance at a Hi-Lo true count.
+bool insuranceAnswer(int trueCount) =>
+    const StrategyAdvisor(GameRules.lesson)
+        .takeInsurance(system: CountingSystem.hiLo, trueCount: trueCount);
+
+/// Units to bet. The step has a true count, or a running count and decks left.
+int betAnswer(BetStep step) => adviseBet(
+  system: CountingSystem.hiLo,
+  rules: GameRules.lesson,
+  trueCount:
+      step.trueCount ??
+      trueCount(
+        running: step.running!,
+        cardsRemaining: cardsFromDecks(step.decksLeft!),
+      ),
+).units;
