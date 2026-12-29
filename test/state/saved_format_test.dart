@@ -43,7 +43,8 @@ const _stats = '''
       "best":{"id":"cardFlash","variant":"hiLo","level":2,"correct":40,
         "attempts":40,"bestStreak":40,"elapsedMs":50000,"medianMs":900,
         "completed":true,"qualified":true,"at":"2026-05-03T09:00:00.000"},
-      "days":["2026-5-3","2026-5-5"]}},
+      "days":["2026-5-3","2026-5-5"]},
+    "runningCount/hiLo/1":{"best":null,"days":[]}},
   "cells":{"S17-DAS-NS":{"h16v10":{"right":3,"wrong":2,"recent":"10110"}}},
   "table":{"rounds":11,"hands":12,"decisions":30,"correct":27,"checks":9,
     "checksExact":6,"checksClose":2,"bets":8,"betsGood":7,
@@ -125,6 +126,9 @@ void main() {
     expect(stats.status(DrillId.cardFlash, 'hiLo', 2), SkillStatus.mastered);
     // 1.0.0 did not count runs, so the count starts from the history.
     expect(stats.runs(DrillId.cardFlash, 'hiLo', 2), 2);
+    // Its runs have left the history, but there was one.
+    expect(stats.runs(DrillId.runningCount, 'hiLo', 1), 1);
+    expect(stats.runs(DrillId.trueCount, 'hiLo', 1), 0);
 
     final cell = stats.mostMissed('S17-DAS-NS').single;
     expect((cell.cell, cell.right, cell.wrong), ('h16v10', 3, 2));

@@ -414,9 +414,10 @@ class _Skill {
   };
 
   /// [known]: the runs in the history, for data saved by version 1.0.0, which
-  /// did not count them.
+  /// did not count them. An entry is only made by a run, so there was at least
+  /// one, even when the history no longer has it.
   static _Skill fromJson(Map<Object?, Object?> json, {required int known}) {
-    final skill = _Skill()..runs = max(known, _count(json['runs']));
+    final skill = _Skill()..runs = max(1, max(known, _count(json['runs'])));
     final best = DrillResult.fromJson(json['best']);
     if (best != null && best.completed) skill.best = best;
     if (json['days'] case final List<Object?> days) {

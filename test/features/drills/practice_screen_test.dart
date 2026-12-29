@@ -3,6 +3,7 @@ import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/features/drills/practice_screen.dart';
+import 'package:ace_count/state/key_value_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/pump.dart';
@@ -127,6 +128,20 @@ void main() {
       expect(find.text(words), findsOneWidget);
       expect(find.text('Not tried yet'), findsNWidgets(5));
     }
+  });
+
+  testWidgets('a drill whose runs have left the history was still tried', (
+    tester,
+  ) async {
+    // As saved by 1.0.0: every run was ended early.
+    final store = MemoryKeyValueStore({
+      'ace_count.stats':
+          '{"v":1,"data":{"drills":[],'
+          '"skills":{"runningCount/hiLo/1":{"best":null,"days":[]}}}}',
+    });
+    await pumpScreen(tester, const PracticeScreen(), store: store);
+    expect(find.text('No best result yet'), findsOneWidget);
+    expect(find.text('Not tried yet'), findsNWidgets(5));
   });
 
   testWidgets('tap targets are labelled and large enough', (tester) async {

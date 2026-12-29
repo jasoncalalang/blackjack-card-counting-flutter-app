@@ -155,7 +155,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
       for (final r in stats.history(id: id, limit: 300))
         if (variants.contains(r.variant)) r,
     ];
-    if (runs.isEmpty) return 'Not tried yet';
+    if (runs.isEmpty) {
+      // The runs of a drill can all have left the history.
+      final tried = variants.any(
+        (v) => [
+          0,
+          for (final level in drillLevels[id]!) level.number,
+        ].any((level) => stats.runs(id, v, level) > 0),
+      );
+      return tried ? 'No best result yet' : 'Not tried yet';
+    }
     final full = runs.where((r) => r.completed);
     if (full.isEmpty) return 'No full run yet';
     // Level 0 is a review or the learner's own pace.

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
@@ -168,6 +170,25 @@ void main() {
       final running = read(stats, DrillId.runningCount);
       expect((running.count, running.tried), (20, true));
       expect(read(stats, DrillId.cardFlash).count, 300);
+    });
+
+    test('runs that left the history of 1.0.0 still count as one', () async {
+      final best = jsonEncode(result(DrillId.trueCount).toJson());
+      stats = StatsStore(
+        MemoryKeyValueStore({
+          'ace_count.stats':
+              '{"v":1,"data":{"drills":[],"skills":{'
+              '"trueCount/hiLo/1":{"best":$best,"days":[]},'
+              '"runningCount/hiLo/1":{"best":null,"days":[]}}}}',
+        }),
+      );
+      await stats.load();
+      final trueCount = read(stats, DrillId.trueCount);
+      expect((trueCount.count, trueCount.bestText), (1, '90%, level 1'));
+      final running = read(stats, DrillId.runningCount);
+      expect((running.count, running.tried), (1, true));
+      stats.addDrill(result(DrillId.trueCount));
+      expect(read(stats, DrillId.trueCount).count, 2);
     });
 
     test('trend needs five runs and keeps the last twenty', () {
