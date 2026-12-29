@@ -913,14 +913,44 @@ void main() {
       );
     });
 
-    test('surrender note', () {
-      const rules = GameRules(lateSurrender: true);
-      for (final hand in ['9c 6d', 'Ts 6h']) {
-        final h = _hand(hand);
-        expect(
-          basicAction(h.key, 10, openingActions(h, rules), rules),
-          PlayerAction.surrender,
-        );
+    test('surrender table is complete', () {
+      final grid =
+          _step<ExplainStep>('basic_strategy.surrender').exhibit!
+              as GridExhibit;
+      String squares(ChartTable table, int row, bool h17) {
+        final rules = GameRules(lateSurrender: true, hitSoft17: h17);
+        final ups = [
+          for (var up = 2; up <= 11; up++)
+            if (chartCode(table, row, up, rules).startsWith('R'))
+              up == 11 ? 'A' : '$up',
+        ];
+        return ups.isEmpty ? 'Never' : ups.join(', ');
+      }
+
+      const rows = {
+        '15': (ChartTable.hard, 15),
+        '16, not 8,8': (ChartTable.hard, 16),
+        '17': (ChartTable.hard, 17),
+        '8,8': (ChartTable.pair, 8),
+      };
+      expect(grid.rows, [
+        for (final MapEntry(key: name, value: (table, row)) in rows.entries)
+          [name, squares(table, row, false), squares(table, row, true)],
+      ]);
+      for (final table in ChartTable.values) {
+        for (final row in chartRows(table)) {
+          if (rows.containsValue((table, row))) continue;
+          expect(squares(table, row, false), 'Never', reason: '$table $row');
+          expect(squares(table, row, true), 'Never', reason: '$table $row');
+        }
+      }
+    });
+
+    test('hand three does not give the play away', () {
+      final beats = _step<GuidedHandStep>('at_the_table.hand_3').beats;
+      final ask = beats.indexWhere((b) => b is AskActionBeat);
+      for (final note in beats.take(ask).whereType<NoteBeat>()) {
+        expect(note.text, isNot(matches(RegExp(r'stand|hit|index|\d'))));
       }
     });
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ace_count/core/cards.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/hand.dart';
@@ -41,7 +43,11 @@ class ExhibitView extends StatelessWidget {
         BarList(bars: bars),
         if (note != null) ...[
           const SizedBox(height: Space.s),
-          Text(note, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            note,
+            semanticsLabel: spokenText(note),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ],
     ),
@@ -139,6 +145,10 @@ class _SteppedRailState extends State<_SteppedRail> {
               more
                   ? 'Move from ${signed(values[_at])} to ${signed(values[_at + 1])}'
                   : 'Show it again',
+              semanticsLabel: more
+                  ? 'Move from ${spokenSigned(values[_at])} to '
+                        '${spokenSigned(values[_at + 1])}'
+                  : null,
             ),
           ),
       ],
@@ -146,16 +156,62 @@ class _SteppedRailState extends State<_SteppedRail> {
   }
 }
 
-/// A small table. It becomes a list of rows when text is large.
+/// A small table. It becomes a list of rows when text is large or when a column
+/// would be narrower than its longest word.
 class _Grid extends StatelessWidget {
   const _Grid(this.header, this.rows);
   final List<String> header;
   final List<List<String>> rows;
 
+  /// Width of the longest word in each column, with its padding.
+  List<double> _wordWidths(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final bold = MediaQuery.boldTextOf(context)
+        ? const TextStyle(fontWeight: FontWeight.bold)
+        : null;
+    double width(String cell, TextStyle style) {
+      var most = 0.0;
+      for (final word in cell.split(' ')) {
+        final painter = TextPainter(
+          text: TextSpan(text: word, style: style.merge(bold)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        most = math.max(most, painter.width);
+        painter.dispose();
+      }
+      return most.ceilToDouble() + 2 * Space.xs;
+    }
+
+    return [
+      for (final (i, head) in header.indexed)
+        rows.fold(
+          width(head, text.labelMedium!),
+          (most, row) => math.max(most, width(row[i], text.bodyMedium!)),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final words = _wordWidths(context);
+    final needed = words.fold(0.0, (sum, w) => sum + w);
+    return LayoutBuilder(
+      builder: (context, box) => _table(
+        context,
+        words,
+        list: largeText(context) || needed > box.maxWidth,
+      ),
+    );
+  }
+
+  Widget _table(
+    BuildContext context,
+    List<double> words, {
+    required bool list,
+  }) {
     final text = Theme.of(context).textTheme;
-    if (largeText(context)) {
+    if (list) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -185,14 +241,20 @@ class _Grid extends StatelessWidget {
             ),
             child: Semantics(
               header: head,
-              child: Text(cell, style: style),
+              child: Text(cell, semanticsLabel: spokenText(cell), style: style),
             ),
           ),
       ],
     );
     return Table(
       border: TableBorder(horizontalInside: line),
-      columnWidths: header.length > 3 ? const {0: FlexColumnWidth(1.6)} : null,
+      columnWidths: {
+        for (final (i, word) in words.indexed)
+          i: MaxColumnWidth(
+            FlexColumnWidth(i == 0 && header.length > 3 ? 1.6 : 1),
+            FixedColumnWidth(word),
+          ),
+      },
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       children: [
         tableRow(header, text.labelMedium, head: true),

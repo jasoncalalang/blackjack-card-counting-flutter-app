@@ -176,6 +176,7 @@ class _DecisionViewState extends State<DecisionView> with TwoTries {
               onAction: _act,
             ),
       feedback: feedbackPanel(),
+      tryAgain: tryAgain,
       primaryLabel: 'Next hand',
       onPrimary: settled && !_last
           ? () => setState(() {
@@ -256,6 +257,7 @@ class _InsuranceViewState extends State<InsuranceView> with TwoTries {
               ],
             ),
       feedback: feedbackPanel(),
+      tryAgain: tryAgain,
       primaryLabel: 'Next question',
       onPrimary: settled && !_last
           ? () => setState(() {
@@ -344,6 +346,7 @@ class _BetViewState extends State<BetView> with TwoTries {
         ),
       ],
       feedback: feedbackPanel(),
+      tryAgain: tryAgain,
     );
   }
 }
@@ -446,6 +449,7 @@ class _ChartViewState extends State<ChartView> with TwoTries {
             rules: GameRules.lesson,
             marks: _marks,
             highlight: showWorked ? (row: row, up: up) : _picked,
+            showHighlight: showWorked,
             onTap: settled ? null : _pick,
           ),
           const StrategyLegend(rules: GameRules.lesson),
@@ -463,7 +467,12 @@ class _ChartViewState extends State<ChartView> with TwoTries {
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          if (!settled) ...[
+          // The menus are gone, so the answer fits here and the chart can show
+          // the square it is about.
+          if (settled) ...[
+            const SizedBox(height: Space.s),
+            feedbackPanel()!,
+          ] else ...[
             const SizedBox(height: Space.m),
             Row(
               spacing: Space.s,
@@ -483,7 +492,8 @@ class _ChartViewState extends State<ChartView> with TwoTries {
           ],
         ],
       ),
-      feedback: feedbackPanel(),
+      feedback: settled ? null : feedbackPanel(),
+      tryAgain: tryAgain,
       needsAnswer: !settled,
       primaryLabel: settled ? 'Next one' : 'Check',
       onPrimary: !settled

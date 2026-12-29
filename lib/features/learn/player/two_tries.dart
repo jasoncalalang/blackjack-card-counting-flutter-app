@@ -16,6 +16,9 @@ mixin TwoTries<T extends StatefulWidget> on State<T> {
   /// The current question is finished, right or not.
   bool get settled => _settled;
 
+  /// A wrong first answer in a lesson: there is a hint and another try.
+  bool get tryAgain => _ok == false && !_settled;
+
   /// Settled on a wrong answer, so the worked answer should be on screen.
   bool get showWorked => _settled && _ok == false;
 

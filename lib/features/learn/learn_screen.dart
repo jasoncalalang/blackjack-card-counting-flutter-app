@@ -13,13 +13,13 @@ String? lessonState(Lesson lesson, LessonProgress progress) {
   if (progress.completed) return 'Done';
   final id = progress.stepId;
   if (id == null) return null;
-  if (id == quizStepId) return 'Quiz to do';
+  if (progress.furthest == quizStepId) return 'Quiz to do';
   final at = lesson.steps.indexWhere((s) => s.id == id);
   return 'Step ${at < 0 ? 1 : at + 1} of ${lesson.steps.length}';
 }
 
 double _fraction(Lesson lesson, LessonProgress progress) {
-  if (progress.completed || progress.stepId == quizStepId) return 1;
+  if (progress.completed || progress.furthest == quizStepId) return 1;
   final at = lesson.steps.indexWhere((s) => s.id == progress.stepId);
   return at < 0 ? 0 : at / lesson.steps.length;
 }
@@ -439,7 +439,7 @@ class _Overview extends StatelessWidget {
           child: Text(
             progress.completed
                 ? 'Go through it again'
-                : progress.stepId == quizStepId
+                : progress.furthest == quizStepId
                 ? 'Take the quiz'
                 : state == null
                 ? 'Start lesson'
@@ -448,7 +448,7 @@ class _Overview extends StatelessWidget {
         ),
         if (!progress.completed)
           // At the quiz, the main button already goes there.
-          progress.stepId == quizStepId
+          progress.furthest == quizStepId
               ? TextButton(
                   onPressed: () => onOpen(lesson, steps: true),
                   child: const Text('Go through the lesson'),

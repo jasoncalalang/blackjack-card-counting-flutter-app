@@ -133,6 +133,14 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
     final asking = beat is AskCountBeat || beat is AskActionBeat;
     final player = PlayingCard.parseAll(_codes(dealer: false));
     final dealer = PlayingCard.parseAll(_codes(dealer: true));
+    final words = switch (beat) {
+      DealBeat(toDealer: true) when dealer.length > 1 =>
+        'The dealer plays. Keep counting.',
+      DealBeat() => 'Cards are dealt. Count each one.',
+      AskCountBeat() => 'What is the running count now?',
+      AskActionBeat() => 'What do you do?',
+      NoteBeat(:final text) => text,
+    };
     final finished = _last && (settled || !asking);
     return StepFrame(
       title: step.title,
@@ -166,15 +174,9 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
               LabelValue('Decks left', formatDecks(decks)),
           ],
         ),
-        switch (beat) {
-          DealBeat(toDealer: true) when dealer.length > 1 => const Prose(
-            'The dealer plays. Keep counting.',
-          ),
-          DealBeat() => const Prose('Cards are dealt. Count each one.'),
-          AskCountBeat() => const Prose('What is the running count now?'),
-          AskActionBeat() => const Prose('What do you do?'),
-          NoteBeat(:final text) => Prose(text),
-        },
+        // Only the button keeps the focus, so a new question or note has to be
+        // read out. Cards that are dealt speak for themselves.
+        LiveLabel(label: words, live: beat is! DealBeat, child: Prose(words)),
         if (beat is AskCountBeat && showWorked)
           WorkedCount(cards: _sinceLastCheck.$2, start: _sinceLastCheck.$1),
       ],
@@ -194,6 +196,7 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
             )
           : null,
       feedback: feedbackPanel(),
+      tryAgain: tryAgain,
       primaryLabel: beat is AskCountBeat && !settled ? 'Check' : 'Next',
       onPrimary: finished
           ? null

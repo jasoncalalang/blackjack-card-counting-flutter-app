@@ -221,8 +221,13 @@ class _Missed extends StatelessWidget {
               style: text.bodyLarge,
             ),
             const SizedBox(height: Space.xs),
-            Text('Answer: $answer', style: text.titleSmall),
-            if (step case ChoiceStep(:final explanation)) Text(explanation),
+            Text(
+              'Answer: $answer',
+              semanticsLabel: spokenText('Answer: $answer'),
+              style: text.titleSmall,
+            ),
+            if (step case ChoiceStep(:final explanation))
+              Text(explanation, semanticsLabel: spokenText(explanation)),
             if (reviewTitle case final title?)
               TextButton(onPressed: onReview, child: Text('Review: $title')),
           ],

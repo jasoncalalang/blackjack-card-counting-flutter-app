@@ -27,7 +27,11 @@ class ExplainView extends StatelessWidget {
         step.callout ? AcePanel(child: Prose(step.body)) : Prose(step.body),
         if (exhibit != null && inText) ExhibitView(exhibit),
         if (step.note case final note?)
-          Text(note, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            note,
+            semanticsLabel: spokenText(note),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (terms.isNotEmpty)
           Wrap(
             spacing: Space.s,

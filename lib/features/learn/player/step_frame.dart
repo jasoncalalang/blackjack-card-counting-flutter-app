@@ -2,7 +2,6 @@ import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/state/app_scope.dart';
 import 'package:ace_count/ui/ui.dart';
-import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the player tells the step on screen: where it sits in the lesson, how
@@ -67,6 +66,7 @@ class StepFrame extends StatelessWidget {
     this.onPrimary,
     this.needsAnswer = false,
     this.question,
+    this.tryAgain = false,
   });
 
   final String title;
@@ -87,6 +87,10 @@ class StepFrame extends StatelessWidget {
   /// Which of several questions in this step is on screen.
   final Object? question;
 
+  /// [feedback] is a hint for another try. It goes next to what the question
+  /// is about, so that a short screen can show both.
+  final bool tryAgain;
+
   @override
   Widget build(BuildContext context) {
     final host = StepHost.of(context);
@@ -95,10 +99,29 @@ class StepFrame extends StatelessWidget {
     final large = largeText(context);
     final beside = StepScaffold.splits(context);
     final exhibit = this.exhibit ?? (beside ? figure : null);
+    final hint = tryAgain ? feedback : null;
+    // The hint scrolls into view together with what it is about.
+    Widget withHint(Widget subject) => Reveal(
+      token: hint?.key,
+      endFirst: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          subject,
+          if (hint != null) ...[const SizedBox(height: Space.l), hint],
+        ],
+      ),
+    );
+    final hintUnderExhibit = exhibit != null && !beside;
+    final ownFigure = figure != null && exhibit != figure;
     final parts = [
       ...body.take(1),
-      if (figure case final figure? when exhibit != figure) figure,
+      if (ownFigure) hintUnderExhibit ? figure! : withHint(figure!),
+      if (hint != null && !hintUnderExhibit && !ownFigure)
+        Reveal(key: hint.key, child: hint),
       ...body.skip(1),
+      if (feedback case final feedback? when hint == null)
+        Reveal(key: feedback.key, child: feedback),
     ];
     // Touches wait whenever the buttons change what they do.
     Widget guarded(Widget child) => TapGuard(
@@ -131,59 +154,60 @@ class StepFrame extends StatelessWidget {
           ? null
           : Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.l),
-              child: Center(child: FadeUp(child: exhibit)),
+              child: Center(
+                child: hintUnderExhibit
+                    ? withHint(Center(child: FadeUp(child: exhibit)))
+                    : FadeUp(child: exhibit),
+              ),
             ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.l),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            StepTitle(title),
-            if (host.lessonTable) ...[
-              const SizedBox(height: Space.s),
-              Text(
-                'Lesson table: ${GameRules.lesson.decks} decks, '
-                '${GameRules.lesson.hitSoft17 ? 'H17' : 'S17'}',
-                style: text.labelMedium,
-              ),
-            ],
-            if (host.note case final note?) ...[
-              const SizedBox(height: Space.s),
-              Text(note, style: text.bodyMedium),
-            ],
-            for (final child in parts)
-              // A quiz question may already be the title.
-              if (!(child is Prose && child.text == title)) ...[
-                const SizedBox(height: Space.l),
-                child,
+      // Guarded too: a hint moves the answers below it.
+      body: guarded(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StepTitle(title),
+              if (host.lessonTable) ...[
+                const SizedBox(height: Space.s),
+                Text(
+                  'Lesson table: ${GameRules.lesson.decks} decks, '
+                  '${GameRules.lesson.hitSoft17 ? 'H17' : 'S17'}',
+                  style: text.labelMedium,
+                ),
               ],
-            // Under the question, so it never covers what is needed to answer
-            // again.
-            if (feedback case final feedback?) ...[
-              const SizedBox(height: Space.l),
-              Reveal(key: feedback.key, child: feedback),
-            ],
-            if (host.onTakeQuiz case final takeQuiz?) ...[
-              const SizedBox(height: Space.l),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: takeQuiz,
-                  child: const Text('I know this: take the quiz'),
+              if (host.note case final note?) ...[
+                const SizedBox(height: Space.s),
+                Text(note, style: text.bodyMedium),
+              ],
+              for (final child in parts)
+                // A quiz question may already be the title.
+                if (!(child is Prose && child.text == title)) ...[
+                  const SizedBox(height: Space.l),
+                  child,
+                ],
+              if (host.onTakeQuiz case final takeQuiz?) ...[
+                const SizedBox(height: Space.l),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: takeQuiz,
+                    child: const Text('I know this: take the quiz'),
+                  ),
                 ),
-              ),
-            ],
-            if (host.onOpenSteps case final openSteps?) ...[
-              const SizedBox(height: Space.l),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: openSteps,
-                  child: const Text('Go through the lesson'),
+              ],
+              if (host.onOpenSteps case final openSteps?) ...[
+                const SizedBox(height: Space.l),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: openSteps,
+                    child: const Text('Go through the lesson'),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       bottom: Padding(
@@ -222,30 +246,20 @@ class StepFrame extends StatelessWidget {
 }
 
 /// Header that takes screen reader focus when a new step appears.
-class StepTitle extends StatefulWidget {
+class StepTitle extends StatelessWidget {
   const StepTitle(this.text, {super.key});
   final String text;
 
   @override
-  State<StepTitle> createState() => _StepTitleState();
-}
-
-class _StepTitleState extends State<StepTitle> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !SemanticsBinding.instance.semanticsEnabled) return;
-      context.findRenderObject()?.sendSemanticsEvent(
-        const FocusSemanticEvent(),
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    child: Text(widget.text, style: Theme.of(context).textTheme.headlineMedium),
+  Widget build(BuildContext context) => FocusOnAppear(
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        semanticsLabel: spokenText(text),
+        style: Theme.of(context).textTheme.headlineMedium,
+      ),
+    ),
   );
 }
 

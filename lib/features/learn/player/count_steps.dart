@@ -101,6 +101,11 @@ class _CountViewState extends State<CountView> with TwoTries {
     final startText = step.start == 0
         ? 'Start at 0.'
         : 'The count is already ${signed(step.start)}.';
+    final prompt = together
+        ? '$startText What is the count after these cards?'
+        : _asking
+        ? 'That was the last card. What is the running count?'
+        : '$startText Keep the count as the cards are dealt.';
     return StepFrame(
       title: step.title,
       done: settled,
@@ -113,12 +118,11 @@ class _CountViewState extends State<CountView> with TwoTries {
               label: step.labels.elementAtOrNull(_dealt - 1),
             ),
       body: [
-        Prose(
-          together
-              ? '$startText What is the count after these cards?'
-              : _asking
-              ? 'That was the last card. What is the running count?'
-              : '$startText Keep the count as the cards are dealt.',
+        // The question comes up after the cards, with the focus on the button.
+        LiveLabel(
+          label: prompt,
+          live: _asking && !together,
+          child: Prose(prompt),
         ),
         if (!_asking)
           Text(
@@ -163,6 +167,7 @@ class _CountViewState extends State<CountView> with TwoTries {
             )
           : null,
       feedback: _asking ? feedbackPanel() : null,
+      tryAgain: tryAgain,
       needsAnswer: _asking && !settled,
       primaryLabel: _asking
           ? 'Check'
@@ -363,6 +368,7 @@ class _CancelViewState extends State<CancelView> with TwoTries {
         : null,
     needsAnswer: !settled,
     feedback: feedbackPanel(),
+    tryAgain: tryAgain,
     primaryLabel: 'Check',
     onPrimary: _value != null && !settled ? _check : null,
   );

@@ -292,4 +292,130 @@ void main() {
       }
     }
   });
+
+  testWidgets('going back over the steps keeps the quiz open', (tester) async {
+    final store = MemoryKeyValueStore();
+    final before = await AppServices.load(store);
+    before.progress.setStep('one', quizStepId);
+    await before.progress.retrySave();
+    var driver = await play(
+      tester,
+      fakeLesson(),
+      store: store,
+      openSteps: true,
+    );
+    await driver.next();
+    expect(driver.step.id, 'one.tags');
+    driver = await play(tester, fakeLesson(), store: store);
+    expect(find.textContaining('Quiz, 1 of 5'), findsOneWidget);
+    await driver.tapText('Go through the lesson');
+    expect(driver.step.id, 'one.tags');
+  });
+
+  testWidgets('steps stay open after going back and closing', (tester) async {
+    final store = MemoryKeyValueStore();
+    var driver = await play(tester, fakeLesson(), store: store);
+    await driver.play();
+    await driver.play();
+    expect(driver.step.id, 'one.count');
+    await driver.tapText('Back');
+    await driver.tapText('Back');
+    expect(driver.step.id, 'one.hello');
+    driver = await play(tester, fakeLesson(), store: store);
+    expect(driver.step.id, 'one.hello');
+    await driver.next();
+    expect(driver.step.id, 'one.tags');
+    expect(find.text('Skip'), findsOneWidget);
+  });
+
+  group('after a wrong try the question is still on screen', () {
+    for (final size in _small) {
+      final at = '${size.width.toInt()}x${size.height.toInt()}';
+      Future<void> seen(WidgetTester tester, Finder subject) async {
+        await tester.pumpAndSettle();
+        final hint = tester.getRect(find.byType(FeedbackPanel));
+        expect(find.byType(FeedbackPanel).hitTestable(), findsOneWidget);
+        expect(hint.bottom, lessThanOrEqualTo(size.height));
+        for (final e in subject.evaluate()) {
+          final box = tester.getRect(find.byWidget(e.widget));
+          expect(box.top, greaterThanOrEqualTo(56));
+          expect(box.bottom, lessThanOrEqualTo(size.height));
+        }
+      }
+
+      testWidgets('a card to tag, $at', (tester) async {
+        final step = _step('other_systems.level_two') as TagStep;
+        final driver = await play(tester, _with(step), size: size);
+        await driver.tap(
+          find.descendant(
+            of: find.byType(SignedChoiceBar),
+            matching: find.text('0'), // the first card is a 5
+          ),
+        );
+        await seen(tester, find.byType(PlayingCardView));
+      });
+
+      testWidgets('a hand to play, $at', (tester) async {
+        final driver = await play(
+          tester,
+          _with(_step('basic_strategy.stiff')),
+          size: size,
+        );
+        await driver.tapText('Hit');
+        await seen(tester, find.byType(PlayingCardView));
+      });
+
+      testWidgets('numbers to divide, $at', (tester) async {
+        final driver = await play(
+          tester,
+          _with(_step('bet_sizing.bet_b')),
+          size: size,
+        );
+        await driver.tapText('6 units');
+        await seen(tester, find.text('Decks left'));
+      });
+
+      testWidgets('the marked square of the chart, $at', (tester) async {
+        final driver = await play(
+          tester,
+          _with(_step('basic_strategy.find_cell')),
+          size: size,
+        );
+        for (var i = 0; i < 2; i++) {
+          tester.widget<StrategyGrid>(find.byType(StrategyGrid)).onTap!(16, 10);
+          await tester.pump();
+          await driver.next();
+        }
+        await seen(tester, find.bySemanticsLabel(RegExp('^Hard 9 against 2')));
+        expect(find.textContaining('It is marked'), findsOneWidget);
+      });
+    }
+  });
+
+  testWidgets('system names are never broken inside a word', (tester) async {
+    await play(
+      tester,
+      _with(_step('other_systems.compare')),
+      size: const Size(320, 568),
+    );
+    final head = find.text('Omega II').first;
+    final style = Theme.of(tester.element(head)).textTheme.labelMedium;
+    final painter = TextPainter(
+      text: TextSpan(text: 'Omega', style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    expect(tester.getSize(head).width, greaterThanOrEqualTo(painter.width));
+    painter.dispose();
+  });
+
+  testWidgets('a new question inside a step is read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final step = _step('at_the_table.hand_1') as GuidedHandStep;
+    final driver = await play(tester, _with(step));
+    while (find.byType(AnswerRail).evaluate().isEmpty) {
+      await driver.next();
+    }
+    expect(liveLabels(tester), contains('What is the running count now?'));
+    semantics.dispose();
+  });
 }

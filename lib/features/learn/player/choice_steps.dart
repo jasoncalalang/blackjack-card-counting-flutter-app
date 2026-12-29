@@ -69,6 +69,7 @@ class _ChoiceViewState extends State<ChoiceView> with TwoTries {
         ),
       ],
       feedback: feedbackPanel(),
+      tryAgain: tryAgain,
     );
   }
 }
@@ -199,6 +200,7 @@ class _TagViewState extends State<TagView> with TwoTries {
               onChosen: _answer,
             ),
       feedback: feedbackPanel(),
+      tryAgain: tryAgain,
       primaryLabel: 'Next card',
       onPrimary: settled && !_last ? _next : null,
     );

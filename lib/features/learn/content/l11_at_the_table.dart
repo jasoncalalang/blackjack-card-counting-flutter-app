@@ -4,7 +4,11 @@ import 'package:ace_count/core/tutorial/lesson_model.dart';
 
 const _followAlong = LaunchTarget.table(
   'Follow along',
-  TableArgs(TablePreset.followAlong, system: CountingSystem.hiLo),
+  TableArgs(
+    TablePreset.followAlong,
+    system: CountingSystem.hiLo,
+    deviations: true,
+  ),
 );
 
 const atTheTableLesson = Lesson(
@@ -20,11 +24,15 @@ const atTheTableLesson = Lesson(
     _followAlong,
     LaunchTarget.table(
       'Keep the count',
-      TableArgs(TablePreset.count, system: CountingSystem.hiLo),
+      TableArgs(
+        TablePreset.count,
+        system: CountingSystem.hiLo,
+        deviations: true,
+      ),
     ),
     LaunchTarget.table(
       'Size your bets',
-      TableArgs(TablePreset.bet, system: CountingSystem.hiLo),
+      TableArgs(TablePreset.bet, system: CountingSystem.hiLo, deviations: true),
     ),
     LaunchTarget.table(
       'Full practice',
@@ -98,9 +106,12 @@ const atTheTableLesson = Lesson(
         DealBeat('Td', toDealer: true),
         AskCountBeat(),
         NoteBeat(
-          'The running count is now +9. +9 ÷ 2.5 is 3.6, so the true count is +3. Play with the count now, not the one you bet on.\n\nBasic strategy hits 16 against 10. But this hand has an index of 0: at a true count of 0 or higher, the count changes the play to stand.',
+          'Cards have come out since you bet. Work out the true count again and play with the count now, not the one you bet on.',
         ),
         AskActionBeat(),
+        NoteBeat(
+          'The running count is +9. +9 ÷ 2.5 is 3.6, so the true count is +3.\n\nBasic strategy hits 16 against 10. But this hand has an index of 0: at a true count of 0 or higher, the count changes the play to stand.',
+        ),
         DealBeat('Qh', toDealer: true),
         AskCountBeat(),
         NoteBeat(
@@ -133,7 +144,7 @@ const atTheTableLesson = Lesson(
       [
         RevealItem(
           front: 'Follow along',
-          back: 'The count stays on screen. The coach speaks up after a wrong play. Tap Hint for help before you act.',
+          back: 'The count stays on screen. The coach speaks up after a wrong play, including the plays that change with the count. Tap Hint for help before you act.',
         ),
         RevealItem(
           front: 'Keep the count',

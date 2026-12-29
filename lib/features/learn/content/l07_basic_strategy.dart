@@ -183,8 +183,23 @@ const basicStrategyLesson = Lesson(
           ['A,8 against 6', 'Stand', 'Double'],
         ],
       ),
-      terms: ['s17', 'h17', 'das', 'late_surrender'],
-      note: 'A few more plays change where surrender is offered.',
+      terms: ['s17', 'h17', 'das'],
+    ),
+    ExplainStep(
+      'basic_strategy.surrender',
+      'When to surrender',
+      'Some tables let you give up your first two cards for half the bet. It pays only when you would lose more than three hands in four.\n\nWhere it is offered, surrender these hands. Play all others as before.',
+      exhibit: GridExhibit(
+        ['Your hand', 'S17', 'H17'],
+        [
+          ['15', '10', '10, A'],
+          ['16, not 8,8', '9, 10, A', '9, 10, A'],
+          ['17', 'Never', 'A'],
+          ['8,8', 'Never', 'A'],
+        ],
+      ),
+      terms: ['late_surrender'],
+      note: 'Hard hands only. The columns show the dealer\'s card.',
     ),
     LaunchStep(
       'basic_strategy.go_drill',

@@ -59,6 +59,12 @@ class _LessonPlayerState extends State<LessonPlayer> {
   /// Steps before this one may be skipped, because they were done already.
   int _reached = 0;
 
+  /// Every place in the lesson, in order.
+  late final List<String> _places = [
+    for (final step in _lesson.steps) step.id,
+    quizStepId,
+  ];
+
   List<_QuizTurn> _turns = [];
   int _turn = 0;
   int _attempt = 0;
@@ -76,35 +82,42 @@ class _LessonPlayerState extends State<LessonPlayer> {
   void initState() {
     super.initState();
     final saved = _services.progress.of(_lesson.id);
-    if (saved.completed) _reached = _lesson.steps.length;
+    final atQuiz = saved.furthest == quizStepId && !saved.completed;
+    _index = _savedStep;
+    _reached = saved.completed
+        ? _lesson.steps.length
+        : max(_index, _places.indexOf(saved.furthest ?? ''));
     if (widget.quizOnly) {
       _startQuiz();
-    } else if (saved.stepId == quizStepId && !saved.completed) {
-      _reached = _lesson.steps.length;
-      if (!widget.openSteps) {
-        _resumedQuiz = true;
-        _startQuiz();
-      }
+    } else if (atQuiz && !widget.openSteps) {
+      _resumedQuiz = true;
+      _startQuiz();
     } else {
-      final at = _lesson.steps.indexWhere((s) => s.id == saved.stepId);
-      _index = max(0, at);
-      _reached = max(_reached, _index);
       // Saving notifies listeners, which must not happen during a build.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _save();
+        if (mounted) _save(opening: true);
       });
     }
   }
 
-  void _save() {
+  /// The step the learner was on; the first one when at the quiz.
+  int get _savedStep {
+    final saved = _services.progress.of(_lesson.id).stepId;
+    return max(0, _lesson.steps.indexWhere((s) => s.id == saved));
+  }
+
+  void _save({bool opening = false}) {
     if (_keepPlace) return;
     final id = switch (_phase) {
       _Phase.steps => _lesson.steps[_index].id,
       _ => quizStepId,
     };
-    if (_services.progress.of(_lesson.id).stepId != id) {
-      _services.progress.setStep(_lesson.id, id);
-    }
+    _services.progress.setStep(
+      _lesson.id,
+      id,
+      order: _places,
+      opening: opening,
+    );
   }
 
   /// [from] makes a second tap on the same button harmless.
@@ -132,12 +145,11 @@ class _LessonPlayerState extends State<LessonPlayer> {
     _startQuiz();
   });
 
-  /// Back to the steps: from the start, or from the saved place when the
-  /// learner had gone straight to the quiz.
+  /// Back to the steps: from the start, or from the step the learner was on
+  /// last. The quiz stays within reach.
   void _openSteps() {
-    final saved = _services.progress.of(_lesson.id).stepId;
     setState(() {
-      _index = max(0, _lesson.steps.indexWhere((s) => s.id == saved));
+      _index = _savedStep;
       _phase = _Phase.steps;
       _keepPlace = false;
       _resumedQuiz = false;
