@@ -14,6 +14,10 @@ on:
         required: false
       ANDROID_KEY_PASSWORD:
         required: false
+    outputs:
+      signed:
+        description: "'true' when the Android artifact is signed with the release key"
+        value: ${{ jobs.android.outputs.signed }}
 
 permissions:
   contents: read
@@ -42,6 +46,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
     env:
       SIGN: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     steps:
@@ -58,6 +64,7 @@ jobs:
       # release key. Pull requests, manual runs on other branches, and
       # repositories without the secrets use a throwaway debug key.
       - name: Set up release signing
+        id: signing
         if: env.SIGN == 'true'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -68,6 +75,7 @@ jobs:
           fi
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - run: flutter pub get --enforce-lockfile
       # Gradle reads the passwords from the environment, so that any character
       # in them arrives as it is.

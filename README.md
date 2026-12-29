@@ -92,7 +92,7 @@ CI keeps an unsigned iOS build as a workflow artifact. It cannot be installed on
 2. Merge it. `release.yml` runs the same checks on `main`, then compares `version` in `pubspec.yaml` with the published GitHub Releases.
 3. If that version has no release, it is tagged and published with an APK and an app bundle. If it has one, nothing happens.
 
-To release, change `version` in `pubspec.yaml`, for example `1.0.1+2` (raise the number after `+` every time). A suffix, such as `1.1.0-beta.1+3`, makes a pre-release. `0.0.0` means "do not release". To roll back, revert the change and release it under a new, higher version.
+To release, change `version` in `pubspec.yaml`, for example `1.0.1+2` (raise the number after `+` every time). A suffix, such as `1.1.0-beta.1+3`, makes a pre-release. `0.0.0` means "do not release". To roll back, revert the change and release it under a new, higher version. If you delete a release to publish its version again, delete its tag as well.
 
 Until the Android signing secrets exist, releases are signed with a temporary debug key and marked as pre-releases. Adding the secrets does not replace a version that is already out: raise the version to publish a signed one.
 
