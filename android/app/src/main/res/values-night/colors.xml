@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same values as the dark theme in lib/ui/theme.dart. -->
+<resources>
+    <color name="launch_background">#15121B</color>
+    <color name="launch_mark">#D3B4EA</color>
+</resources>
