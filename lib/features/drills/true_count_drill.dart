@@ -28,8 +28,9 @@ class _TrueCountDrillState extends State<TrueCountDrill>
   late final TrueCountRounding _rounding;
   late TrueCountProblem _problem;
   _Phase _phase = _Phase.count;
-  double _estimate = 1;
-  int _value = 0;
+  // Null until the learner sets them.
+  double? _estimate;
+  int? _value;
 
   @override
   DrillRun get run => widget.run;
@@ -37,9 +38,9 @@ class _TrueCountDrillState extends State<TrueCountDrill>
   DrillFinished get onFinished => widget.onFinished;
 
   bool get _tray => run.level.number >= 5;
-  double get _decks => _tray ? _estimate : _problem.decksLeft;
+  double get _decks => _tray ? _estimate! : _problem.decksLeft;
   bool get _estimateOk =>
-      !_tray || (_estimate - _problem.decksLeft).abs() <= 0.5;
+      !_tray || (_estimate! - _problem.decksLeft).abs() <= 0.5;
   int get _answer => _problem.answer(_rounding, estimate: _decks);
   bool get _right => _estimateOk && _value == _answer;
 
@@ -59,8 +60,8 @@ class _TrueCountDrillState extends State<TrueCountDrill>
   void _ask() {
     _problem = _generator.trueCount(run.level);
     _phase = _tray ? _Phase.decks : _Phase.count;
-    _estimate = _problem.totalDecks / 2;
-    _value = 0;
+    _estimate = null;
+    _value = null;
     questionClock.restart();
   }
 
@@ -72,16 +73,15 @@ class _TrueCountDrillState extends State<TrueCountDrill>
         '${_problem.totalDecks} decks, '
             '${formatDecks(_problem.totalDecks - _problem.decksLeft)} in the tray',
         '${formatDecks(_problem.decksLeft)} left',
-        '${formatDecks(_estimate)} left',
+        '${formatDecks(_estimate!)} left',
       );
     }
   }
 
   void _checkCount() => _record(
-    'Running ${signed(_problem.running)}, ${formatDecks(_decks)} '
-    '${_decks <= 1 ? 'deck' : 'decks'} left',
+    'Running ${signed(_problem.running)}, ${decksText(_decks)} left',
     signed(_answer),
-    signed(_value),
+    signed(_value!),
   );
 
   void _record(String question, String answer, String given) {
@@ -107,6 +107,7 @@ class _TrueCountDrillState extends State<TrueCountDrill>
   Widget build(BuildContext context) => DrillFrame(
     run: run,
     session: session,
+    buttons: _phase,
     onLeave: leave,
     stimulus: _stimulus(context),
     feedback: _phase == _Phase.answered ? _feedback() : null,
@@ -115,24 +116,28 @@ class _TrueCountDrillState extends State<TrueCountDrill>
         children: [
           const DrillQuestion('How many decks are left?'),
           DeckStepper(
-            decks: _estimate,
+            decks: _estimate ?? _problem.totalDecks / 2,
+            answered: _estimate != null,
             max: _problem.totalDecks.toDouble(),
             onChanged: (v) => setState(() => _estimate = v),
           ),
           const SizedBox(height: Space.m),
-          DrillButton('Next', onPressed: _checkDecks),
+          DrillButton(
+            'Next',
+            onPressed: _estimate == null ? null : _checkDecks,
+          ),
         ],
       ),
       _Phase.count => Column(
         children: [
           const DrillQuestion('What is the true count?'),
-          AnswerRail(
+          AskRail(
             value: _value,
             label: 'True count',
             onChanged: (v) => setState(() => _value = v),
           ),
           const SizedBox(height: Space.m),
-          DrillButton('Check', onPressed: _checkCount),
+          DrillButton('Check', onPressed: _value == null ? null : _checkCount),
         ],
       ),
       _Phase.answered => DrillButton(
@@ -204,7 +209,7 @@ class _TrueCountDrillState extends State<TrueCountDrill>
       correct: _right,
       message: _right
           ? working
-          : '${diagnoseTrueCount(given: _value, running: p.running, decksLeft: _decks, totalDecks: p.totalDecks.toDouble(), rounding: _rounding).message} $working',
+          : '${diagnoseTrueCount(given: _value!, running: p.running, decksLeft: _decks, totalDecks: p.totalDecks.toDouble(), rounding: _rounding).message} $working',
     );
   }
 

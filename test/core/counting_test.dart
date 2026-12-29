@@ -118,6 +118,12 @@ void main() {
       }
     });
 
+    test('decks are named in the singular up to one', () {
+      expect(decksText(0.5), endsWith(' deck'));
+      expect(decksText(1), '1 deck');
+      expect(decksText(6), '6 decks');
+    });
+
     test('one card or none left does not divide by zero', () {
       expect(trueCount(running: 1, cardsRemaining: 1), 52);
       expect(trueCount(running: -1, cardsRemaining: 0), -52);

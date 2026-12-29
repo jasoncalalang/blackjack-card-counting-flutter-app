@@ -2,11 +2,13 @@ import 'dart:math' as math;
 
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/ui/feedback.dart';
+import 'package:ace_count/ui/tap_guard.dart';
 import 'package:ace_count/ui/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Lesson and drill shell: X, title, progress, scrolling middle, pinned bottom
-/// (at most 45% of height, or 60% with large text; scrolls inside). [footer]
+/// (at most 45% of height, or 60% with large text or on a short screen;
+/// scrolls inside). [footer]
 /// is part of that area and stays in reach: it only scrolls with the rest when
 /// the screen is too short to hold it still. Landscape or >= 840 wide: exhibit
 /// left, body and bottom right. When [question] changes, the middle goes back to
@@ -94,7 +96,7 @@ class StepScaffold extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             final w = box.maxWidth, h = box.maxHeight;
-            final split = exhibit != null && (w >= 840 || (w > h && w >= 480));
+            final split = exhibit != null && _beside(w, h);
             final statusRow = stacked && status.isNotEmpty
                 ? Padding(
                     padding: const EdgeInsets.only(bottom: Space.s),
@@ -106,7 +108,8 @@ class StepScaffold extends StatelessWidget {
                     ),
                   )
                 : null;
-            final share = largeText(context) ? 0.6 : 0.45;
+            // A phone on its side is short, so answers may take more of it.
+            final share = largeText(context) || h < 480 ? 0.6 : 0.45;
             if (!split) {
               return _column(context, h * share, [
                 ?statusRow,
@@ -122,7 +125,7 @@ class StepScaffold extends StatelessWidget {
               children: [
                 Expanded(
                   child: Center(
-                    child: _CuedScroll(
+                    child: CuedScroll(
                       question: question,
                       padding: Space.m,
                       child: exhibit!,
@@ -130,12 +133,8 @@ class StepScaffold extends StatelessWidget {
                   ),
                 ),
                 const VerticalDivider(width: 1),
-                // A phone on its side is short, so answers may take more of it.
                 Expanded(
-                  child: _column(context, h * (h < 480 ? 0.6 : share), [
-                    ?statusRow,
-                    body,
-                  ]),
+                  child: _column(context, h * share, [?statusRow, body]),
                 ),
               ],
             );
@@ -145,6 +144,14 @@ class StepScaffold extends StatelessWidget {
     );
   }
 
+  static bool _beside(double w, double h) => w >= 840 || (w > h && w >= 480);
+
+  /// Whether an exhibit goes beside the text on this screen.
+  static bool splits(BuildContext context) {
+    final MediaQueryData(:size, :padding) = MediaQuery.of(context);
+    return _beside(size.width - padding.horizontal, size.height);
+  }
+
   Widget _column(BuildContext context, double bottomMax, List<Widget> middle) {
     final pinned =
         footer != null && bottomMax >= (largeText(context) ? 200 : 140);
@@ -152,7 +159,7 @@ class StepScaffold extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: _CuedScroll(
+          child: CuedScroll(
             question: question,
             padding: Space.l,
             child: Column(
@@ -199,9 +206,10 @@ class StepScaffold extends StatelessWidget {
 }
 
 /// Scrolls [child], and shows an arrow while more of it is out of sight below.
-class _CuedScroll extends StatefulWidget {
-  const _CuedScroll({
-    required this.question,
+class CuedScroll extends StatefulWidget {
+  const CuedScroll({
+    super.key,
+    this.question,
     required this.padding,
     required this.child,
   });
@@ -209,15 +217,15 @@ class _CuedScroll extends StatefulWidget {
   final double padding;
   final Widget child;
   @override
-  State<_CuedScroll> createState() => _CuedScrollState();
+  State<CuedScroll> createState() => _CuedScrollState();
 }
 
-class _CuedScrollState extends State<_CuedScroll> {
+class _CuedScrollState extends State<CuedScroll> {
   final _scroll = ScrollController();
   bool _more = false;
 
   @override
-  void didUpdateWidget(_CuedScroll old) {
+  void didUpdateWidget(CuedScroll old) {
     super.didUpdateWidget(old);
     if (old.question != widget.question) {
       // Not while building: the app bar listens to scrolling.
@@ -521,10 +529,14 @@ class NoticeBar extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.live = false,
   });
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// Read out when it appears.
+  final bool live;
 
   @override
   Widget build(BuildContext context) {
@@ -535,10 +547,14 @@ class NoticeBar extends StatelessWidget {
         Icon(Icons.info_outline, size: 20, color: scheme.onSurfaceVariant),
         const SizedBox(width: Space.s),
         Expanded(
-          child: Text(
-            message,
-            style: Theme.of(context).textTheme.bodyMedium!
-                .copyWith(color: scheme.onSurface),
+          child: LiveLabel(
+            label: message,
+            live: live,
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium!
+                  .copyWith(color: scheme.onSurface),
+            ),
           ),
         ),
       ],
@@ -580,7 +596,8 @@ class NoticeBar extends StatelessWidget {
   }
 }
 
-/// Bottom sheet under 600 wide, dialog above. Pinned [actions].
+/// Bottom sheet under 600 wide, dialog above. Pinned [actions]. It ignores
+/// touch until it has settled, so a double tap cannot answer or close it.
 Future<T?> showAceSheet<T>(
   BuildContext context, {
   required String title,
@@ -597,7 +614,9 @@ Future<T?> showAceSheet<T>(
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: _SheetBody(title: title, builder: builder, actions: actions),
+          child: OpeningGuard(
+            child: _SheetBody(title: title, builder: builder, actions: actions),
+          ),
         ),
       ),
     );
@@ -610,7 +629,9 @@ Future<T?> showAceSheet<T>(
     sheetAnimationStyle: style,
     builder: (context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: _SheetBody(title: title, builder: builder, actions: actions),
+      child: OpeningGuard(
+        child: _SheetBody(title: title, builder: builder, actions: actions),
+      ),
     ),
   );
 }

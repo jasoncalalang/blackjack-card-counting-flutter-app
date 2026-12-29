@@ -146,7 +146,7 @@ void main() {
       await old.load();
       old
         ..addDrill(_run(correct: 30))
-        ..addRound(hands: 4, decisions: 9, correct: 8, bankroll: 70000);
+        ..addRound(hands: 4, decisions: 9, correct: 8, net: -30000);
       await old.retrySave();
 
       kv.failReads = true;
@@ -389,17 +389,17 @@ void main() {
       final kv = MemoryKeyValueStore();
       final store = StatsStore(kv);
       expect(store.table.bankroll, startingBankroll);
-      void round(int bankroll, BetGrade? bet) => store.addRound(
+      void round(int net, BetGrade? bet) => store.addRound(
         hands: 2,
         decisions: 3,
         correct: 2,
-        bankroll: bankroll,
+        net: net,
         bet: bet,
       );
-      round(99000, null);
-      round(98000, BetGrade.right);
-      round(97000, BetGrade.fine);
-      round(96500, BetGrade.off);
+      round(-1000, null);
+      round(-1000, BetGrade.right);
+      round(-1000, BetGrade.fine);
+      round(-500, BetGrade.off);
       store.addCountCheck(exact: true, close: true);
       store.addCountCheck(exact: false, close: true);
       store.addCountCheck(exact: false, close: false);
@@ -474,7 +474,7 @@ void main() {
     final store = StatsStore(kv)
       ..addDrill(_run(qualified: true))
       ..recordCell('S17', 'c', false)
-      ..addRound(hands: 1, decisions: 1, correct: 1, bankroll: 5);
+      ..addRound(hands: 1, decisions: 1, correct: 1, net: -99995);
     await store.clear();
     for (final s in [store, StatsStore(kv)]) {
       await s.load();

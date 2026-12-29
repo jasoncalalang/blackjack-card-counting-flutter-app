@@ -33,6 +33,7 @@ class _LessonScreenState extends State<LessonScreen> {
       lesson: all[at],
       next: all.elementAtOrNull(at + 1),
       quizOnly: widget.args.quizOnly,
+      openSteps: widget.args.steps,
     );
   }
 }

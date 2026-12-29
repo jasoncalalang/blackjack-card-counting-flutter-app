@@ -51,7 +51,7 @@ void fill(StatsStore stats) {
     ..recordCell(key, 'h12v3', false)
     ..recordCell(key, 'h12v3', true)
     ..recordCell(key, 'h11v6', true)
-    ..addRound(hands: 12, decisions: 20, correct: 18, bankroll: 124000)
+    ..addRound(hands: 12, decisions: 20, correct: 18, net: 24000)
     ..addCountCheck(exact: true, close: false)
     ..addCountCheck(exact: false, close: true);
 }

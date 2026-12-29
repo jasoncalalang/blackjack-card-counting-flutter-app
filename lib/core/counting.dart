@@ -125,6 +125,10 @@ String formatDecks(double decks) {
   return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
 }
 
+/// '4.5 decks', '1 deck' or '0.5 deck'.
+String decksText(double decks) =>
+    '${formatDecks(decks)} ${decks <= 1 ? 'deck' : 'decks'}';
+
 /// A running count with undo, starting at the system's initial count.
 class RunningCounter {
   RunningCounter({required this.system, required this.decks})

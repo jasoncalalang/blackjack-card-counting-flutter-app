@@ -155,6 +155,7 @@ class _DecisionViewState extends State<DecisionView>
     return DrillFrame(
       run: run,
       session: session,
+      buttons: outcome != null && !_autoAdvance,
       onLeave: leave,
       stimulus: _Stimulus(
         problem: _problem,
@@ -252,13 +253,7 @@ class _Stimulus extends StatelessWidget {
     // Read out as one sentence when the next hand comes up.
     Widget announced(Widget child) => !selfPaced
         ? child
-        : Semantics(
-            container: true,
-            liveRegion: true,
-            label: spokenText(_situation(problem)),
-            excludeSemantics: true,
-            child: child,
-          );
+        : LiveLabel(label: _situation(problem), child: child);
     return LayoutBuilder(
       builder: (context, box) {
         final width = min(
@@ -393,7 +388,7 @@ String _situation(DecisionProblem p) => [
   'You have ${p.hand.cards.map((c) => c.spoken).join(', ')}, '
       '${p.hand.describe}.',
   if (p.running case final running?)
-    'Running count ${signed(running)}, ${formatDecks(p.decksLeft!)} decks left.'
+    'Running count ${signed(running)}, ${decksText(p.decksLeft!)} left.'
   else if (p.trueCount case final count?)
     'True count ${signed(count)}.',
 ].join(' ');
@@ -412,7 +407,7 @@ String _question(DecisionProblem p) {
   final count = switch ((p.running, p.trueCount)) {
     (final running?, _) =>
       ', running count ${signed(running)}, '
-          '${formatDecks(p.decksLeft!)} decks left',
+          '${decksText(p.decksLeft!)} left',
     (_, final count?) => ', true count ${signed(count)}',
     _ => '',
   };

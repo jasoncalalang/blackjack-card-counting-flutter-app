@@ -31,6 +31,8 @@ class _ChoiceViewState extends State<ChoiceView> with TwoTries {
   }
 
   void _choose(int shown) {
+    // The same wrong answer twice is a double tap, not a second try.
+    if (shown == _chosen) return;
     final step = widget.step;
     final option = _order[shown];
     setState(() => _chosen = shown);
@@ -157,8 +159,13 @@ class _TagViewState extends State<TagView> with TwoTries {
     return StepFrame(
       title: step.title,
       done: settled && _last,
-      exhibit: Semantics(
-        liveRegion: true,
+      question: _at,
+      exhibit: LiveLabel(
+        label:
+            '${_cards[_at].spoken}'
+            '${settled ? ', ${signed(_tag(_at))}' : ''}',
+        // The feedback says the value.
+        live: !settled,
         child: PlayingCardView(
           card: _cards[_at],
           width: 120,

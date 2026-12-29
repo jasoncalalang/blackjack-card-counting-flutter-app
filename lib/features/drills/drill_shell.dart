@@ -39,6 +39,7 @@ class DrillFrame extends StatelessWidget {
     super.key,
     required this.run,
     required this.session,
+    required this.buttons,
     required this.stimulus,
     required this.answers,
     this.feedback,
@@ -48,6 +49,9 @@ class DrillFrame extends StatelessWidget {
   });
   final DrillRun run;
   final DrillSession session;
+
+  /// Changes when the buttons do something else; see [TapGuard].
+  final Object buttons;
   final Widget stimulus, answers;
   final Widget? feedback, trailing;
   final String? progressText; // replaces '12 of 20'
@@ -109,7 +113,7 @@ class DrillFrame extends StatelessWidget {
               ],
             ),
             const SizedBox(height: Space.xs),
-            stimulus,
+            TapGuard(token: buttons, fromStart: true, child: stimulus),
             const SizedBox(height: Space.m),
           ],
         ),
@@ -122,7 +126,7 @@ class DrillFrame extends StatelessWidget {
         },
         bottom: Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.m),
-          child: answers,
+          child: TapGuard(token: buttons, fromStart: true, child: answers),
         ),
       ),
     );
@@ -387,7 +391,7 @@ String bestLabel(DrillResult result) {
     return 'Best ${formatSeconds(result.elapsed)}';
   }
   final median = result.median;
-  return 'Best ${(result.accuracy * 100).floor()}%'
+  return 'Best ${percent(result.accuracy)}'
       '${median == null ? '' : ', ${formatSeconds(median)}'}';
 }
 

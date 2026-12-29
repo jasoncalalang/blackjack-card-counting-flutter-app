@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ace_count/core/app_settings.dart';
@@ -97,4 +98,20 @@ void testLayouts(
       }
     }
   }
+}
+
+/// Labels of everything a screen reader is told about when it changes.
+List<String> liveLabels(WidgetTester tester) {
+  final labels = <String>[];
+  void walk(SemanticsNode node) {
+    if (node.flagsCollection.isLiveRegion) labels.add(node.label);
+    node.visitChildren((child) {
+      walk(child);
+      return true;
+    });
+  }
+
+  final owner = tester.binding.renderViews.first.owner!.semanticsOwner!;
+  walk(owner.rootSemanticsNode!);
+  return labels;
 }

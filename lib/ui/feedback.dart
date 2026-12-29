@@ -39,6 +39,30 @@ String spokenText(String text) => text
     .replaceAllMapped(RegExp(r'\+(?=\d)'), (_) => 'plus ')
     .replaceAllMapped(RegExp('\u2212(?=\\d)'), (_) => 'minus ');
 
+/// Reads [label] out in place of what [child] says, again each time it changes
+/// while [live]. The label has to be on the live node itself: a live region
+/// around labelled children stays silent.
+class LiveLabel extends StatelessWidget {
+  const LiveLabel({
+    super.key,
+    required this.label,
+    this.live = true,
+    required this.child,
+  });
+  final String label;
+  final bool live;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    liveRegion: live,
+    label: spokenText(label),
+    excludeSemantics: true,
+    child: child,
+  );
+}
+
 /// Icon + 'Right' or 'Not quite' + message. Announces itself once.
 class FeedbackPanel extends StatelessWidget {
   const FeedbackPanel({

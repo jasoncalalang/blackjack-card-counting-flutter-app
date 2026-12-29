@@ -6,8 +6,6 @@ import 'package:ace_count/state/stores.dart';
 String plural(int n, String one, [String? many]) =>
     '$n ${n == 1 ? one : many ?? '${one}s'}';
 
-String percent(double share) => '${(share * 100).round()}%';
-
 String seconds(Duration d) =>
     '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
 

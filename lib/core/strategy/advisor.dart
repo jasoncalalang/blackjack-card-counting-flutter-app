@@ -11,11 +11,13 @@ class PlayAdvice {
     required this.action,
     required this.basic,
     this.deviation,
+    this.index,
     this.alsoFine = const {},
     required this.reason,
   });
   final PlayerAction action, basic;
   final Deviation? deviation; // set only when action != basic
+  final Deviation? index; // the count decides this hand, either way
   final Set<PlayerAction> alsoFine;
   final String reason; // one plain sentence by hand family, or naming the index
 }
@@ -53,13 +55,15 @@ class StrategyAdvisor {
       action: action,
       basic: basic,
       deviation: deviation,
+      index: used,
       alsoFine: closeCall ? const {PlayerAction.hit} : const {},
-      reason: deviation == null
+      reason: used == null
           ? basicReason(key, up, action, legal)
-          : deviationReason(deviation, action, h17: rules.hitSoft17),
+          : deviationReason(used, action, h17: rules.hitSoft17),
     );
   }
 
+  /// The play for this count, and the index play that decided it, if any.
   (PlayerAction, Deviation?) _counted(
     HandKey key,
     int up,
@@ -103,6 +107,10 @@ class StrategyAdvisor {
           ? play.atOrAbove
           : play.below;
       if (allowed.contains(want) && want != action) return (want, play);
+      // Below its index, or where both plays agree with basic strategy.
+      if (want == action && allowed.contains(play.atOrAbove)) {
+        return (action, used ?? play);
+      }
     }
     return (action, used);
   }

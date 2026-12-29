@@ -18,6 +18,7 @@ class LessonDriver {
   LessonStep get step => tester.widget<StepView>(find.byType(StepView)).step;
 
   Future<void> tap(Finder finder) async {
+    await tester.pump(settleTime); // new buttons ignore taps at first
     // Centred, so that tall targets on short screens are hit in view.
     await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
     await tester.pump();
@@ -112,11 +113,13 @@ class LessonDriver {
         await next();
       case TrayStep(:final totalDecks, :final decksInTray):
         final target = totalDecks - decksInTray + (right ? 0 : 0.5);
-        double value() =>
-            tester.widget<DeckStepper>(find.byType(DeckStepper)).decks;
+        DeckStepper stepper() =>
+            tester.widget<DeckStepper>(find.byType(DeckStepper));
         expect(canGoOn, isFalse, reason: 'Check before an answer is set');
-        while (value() > target) {
-          await tap(find.byTooltip('Decks left, half a deck less'));
+        if (stepper().decks == target) await tap(find.text('?'));
+        while (stepper().decks != target) {
+          final way = stepper().decks > target ? 'less' : 'more';
+          await tap(find.byTooltip('Decks left, half a deck $way'));
         }
         await next();
       case TrueCountStep():
@@ -146,6 +149,8 @@ class LessonDriver {
             cell.up,
           );
           await tester.pump();
+          expect(primaryLabel, 'Check');
+          await next();
         }
       case GuidedHandStep():
         await _guidedHand(step);

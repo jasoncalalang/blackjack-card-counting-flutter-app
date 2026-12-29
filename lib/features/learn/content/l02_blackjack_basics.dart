@@ -8,12 +8,15 @@ const blackjackBasicsLesson = Lesson(
   summary: 'Hand totals, your choices and the dealer\'s fixed rules.',
   minutes: 6,
   outcome: 'You can add up any hand and follow a full round of blackjack.',
-  links: [LaunchTarget.table('Play a few hands', TablePreset.playOnly)],
+  links: [
+    LaunchTarget.table('Play a few hands', TableArgs(TablePreset.playOnly)),
+  ],
   steps: [
     ExplainStep(
       'blackjack_basics.goal',
       'Beat the dealer',
-      'The aim is to beat the dealer, not to reach 21.\n\nYou win if your total is higher without passing 21, or if the dealer goes over 21. Going over is called a bust.',
+      'The aim is to beat the dealer, not to reach 21.\n\nYou win if your total is higher without passing 21, or if the dealer goes over 21. Going over is called a bust.\n\nEqual totals are a push: your bet comes back.',
+      terms: ['push', 'bust'],
     ),
     RevealStep(
       'blackjack_basics.values',
@@ -70,7 +73,7 @@ const blackjackBasicsLesson = Lesson(
     ExplainStep(
       'blackjack_basics.blackjack',
       'Blackjack',
-      'An ace with a ten-value card on the first two cards is a blackjack.\n\nAt 3:2, a 10 chip bet wins 15. At a 6:5 table it wins only 12, so look for 3:2.',
+      'An ace with a ten-value card on the first two cards is a blackjack. It beats any other 21.\n\nAt 3:2, a 10 chip bet wins 15. At a 6:5 table it wins only 12, so look for 3:2.',
       exhibit: CardsExhibit('Ah Js'),
       terms: ['natural', 'push'],
       note: 'If you and the dealer both have blackjack, it is a push: your bet comes back.',
@@ -88,7 +91,7 @@ const blackjackBasicsLesson = Lesson(
         ),
         RevealItem(
           front: 'Split',
-          back: 'Two cards of equal value become two hands, with a second bet.',
+          back: 'Two cards of equal value become two hands, with a second bet. Split aces get only one card each.',
         ),
         RevealItem(
           front: 'Surrender',
@@ -105,6 +108,22 @@ const blackjackBasicsLesson = Lesson(
       'The dealer has no choices',
       'The dealer draws to 16 and stops at 17.\n\nS17 means the dealer stands on soft 17. H17 means the dealer hits it, which is worse for you.',
       terms: ['s17', 'h17', 'upcard', 'hole_card'],
+    ),
+    ExplainStep(
+      'blackjack_basics.peek',
+      'The dealer checks first',
+      'With an ace or a ten-value card showing, the dealer looks at the face-down card before you play.\n\nIf it makes a blackjack, the round ends at once. You lose your bet, unless you have a blackjack too.',
+      terms: ['hole_card', 'natural'],
+    ),
+    ChoiceStep(
+      'blackjack_basics.equal',
+      'Same total',
+      'You stand. The dealer turns over an 8 and has to stop. What happens?',
+      ['Push, your bet comes back', 'The dealer wins', 'You win'],
+      0,
+      'Both hands are worth 18. Equal totals are a push.',
+      cards: '9c 9h',
+      dealer: 'Td 8s',
     ),
     ChoiceStep(
       'blackjack_basics.dealer_play',

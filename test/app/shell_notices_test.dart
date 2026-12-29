@@ -63,6 +63,17 @@ void main() {
     expect(store.values['ace_count.stats'], contains('h16v10'));
   });
 
+  testWidgets('a failed save is read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final store = MemoryKeyValueStore();
+    final services = await pumpScreen(tester, _page, store: store);
+    store.failWrites = true;
+    services.stats.recordCell('S17-DAS-NS', 'h16v10', false);
+    await tester.pumpAndSettle();
+    expect(liveLabels(tester), [ShellNotices.resultNotSaved]);
+    semantics.dispose();
+  });
+
   testWidgets('a failed settings save has its own words', (tester) async {
     final store = MemoryKeyValueStore();
     final services = await pumpScreen(tester, _page, store: store);

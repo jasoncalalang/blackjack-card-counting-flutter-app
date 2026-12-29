@@ -30,7 +30,7 @@ class _RunningCountDrillState extends State<RunningCountDrill>
   _Phase _phase = _Phase.ready;
   int _index = 0;
   bool _paused = false;
-  int _value = 0;
+  int? _value; // null until the learner sets one
 
   @override
   DrillRun get run => widget.run;
@@ -55,7 +55,7 @@ class _RunningCountDrillState extends State<RunningCountDrill>
     _phase = _Phase.ready;
     _index = 0;
     _paused = false;
-    _value = _problem.start;
+    _value = null;
   }
 
   /// Coming back to cards already on the move would cost the count, so the
@@ -99,7 +99,7 @@ class _RunningCountDrillState extends State<RunningCountDrill>
             'Round ${session.attempts}, ${_cards.length} cards '
             'from ${signed(_problem.start)}',
             signed(_problem.answer),
-            signed(_value),
+            signed(_value!),
           ),
         );
       }
@@ -118,6 +118,7 @@ class _RunningCountDrillState extends State<RunningCountDrill>
   Widget build(BuildContext context) => DrillFrame(
     run: run,
     session: session,
+    buttons: (_phase, _paused),
     onLeave: leave,
     trailing: _phase == _Phase.flashing && !run.selfPaced && !_paused
         ? IconButton(
@@ -199,9 +200,13 @@ class _RunningCountDrillState extends State<RunningCountDrill>
         );
         return Column(
           children: [
-            Semantics(
-              container: true,
-              liveRegion: run.selfPaced,
+            LiveLabel(
+              // The place tells two equal cards in a row apart.
+              label: _paused
+                  ? 'Face-down card'
+                  : '${group.map((c) => c.spoken).join(', ')}. '
+                        'Card $seen of ${_cards.length}',
+              live: run.selfPaced,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: Space.m,
@@ -233,15 +238,16 @@ class _RunningCountDrillState extends State<RunningCountDrill>
     return Column(
       children: [
         const DrillQuestion('What is the count?'),
-        AnswerRail(
+        AskRail(
           value: _value,
+          start: _problem.start,
           min: min,
           max: max,
           label: 'Running count',
           onChanged: (v) => setState(() => _value = v),
         ),
         const SizedBox(height: Space.m),
-        DrillButton('Check', onPressed: _check),
+        DrillButton('Check', onPressed: _value == null ? null : _check),
       ],
     );
   }
@@ -256,7 +262,7 @@ class _RunningCountDrillState extends State<RunningCountDrill>
     }
     final cards = _cards;
     final diagnosis = diagnoseCount(
-      given: _value,
+      given: _value!,
       correct: answer,
       cards: cards,
       start: _problem.start,
@@ -268,7 +274,7 @@ class _RunningCountDrillState extends State<RunningCountDrill>
         FeedbackPanel(
           correct: false,
           message:
-              'The count is ${signed(answer)}, you said ${signed(_value)}. '
+              'The count is ${signed(answer)}, you said ${signed(_value!)}. '
               '${diagnosis.message}',
         ),
         const SizedBox(height: Space.l),

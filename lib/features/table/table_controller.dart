@@ -142,6 +142,7 @@ class TableController extends ChangeNotifier {
   int _active = 0;
   Cents _bankroll = 0;
   Cents _roundNet = 0;
+  Cents _before = 0; // the chips before this round's bet
   ({bool taken, Cents net})? _insurance;
 
   int _chipResets, _clears; // the resets seen so far
@@ -317,14 +318,17 @@ class TableController extends ChangeNotifier {
       _log = ShoeLog();
       _lastShoe = null;
     }
-    if (_chipResets == _stats.chipResets) return;
+    final reset = _chipResets != _stats.chipResets;
     _chipResets = _stats.chipResets;
     if (midHand) {
+      if (!reset) return;
       _freshChips = true;
-    } else {
-      _takeFreshChips();
-      if (!busy) _bankroll = _engine.bankroll;
+      return notifyListeners();
     }
+    // The balance also changes when saved chips are only read after launch.
+    if (!reset && _engine.bankroll == _stats.table.bankroll) return;
+    _takeFreshChips();
+    if (!busy) _bankroll = _engine.bankroll;
     notifyListeners();
   }
 
@@ -406,6 +410,7 @@ class TableController extends ChangeNotifier {
     _betGrade = grade;
     _hands = [TableHand(bet: bet)];
     _bankroll -= bet;
+    _before = _engine.bankroll;
     _run(_engine.placeBet(bet));
   }
 
@@ -463,7 +468,7 @@ class TableController extends ChangeNotifier {
         title: byCount
             ? (missed ? 'Missed deviation' : 'Not quite')
             : 'Basic strategy says ${advice.action.label.toLowerCase()}',
-        message: byCount
+        message: deviationsApply && advice.index != null
             ? '$_playCountText ${advice.reason}'
             : '$where. ${advice.reason}',
       );
@@ -483,7 +488,7 @@ class TableController extends ChangeNotifier {
       legal: legal,
       trueCount: hiLo ? playCount : null,
     );
-    if (deviationsApply || counted.deviation == null) return counted;
+    if (deviationsApply) return counted;
     final basic = _advisor.advise(hand: hand, dealerUp: up, legal: legal);
     // The count play is right too, even while the coach only teaches basics.
     return PlayAdvice(
@@ -724,12 +729,13 @@ class TableController extends ChangeNotifier {
     _sinceCheck++;
     final net = _engine.hands.fold(0, (sum, h) => sum + (h.net ?? 0));
     _log.net += net;
+    final change = _freshChips ? 0 : _engine.bankroll - _before;
     if (_freshChips) _takeFreshChips();
     _stats.addRound(
       hands: _engine.hands.length,
       decisions: _decisions,
       correct: _correct,
-      bankroll: _engine.bankroll,
+      net: change,
       bet: _betGrade,
     );
   }
@@ -773,7 +779,7 @@ class TableController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stops dealing while the app is in the background.
+  /// Stops dealing while the table is out of sight.
   void setPaused(bool paused) {
     if (_paused == paused) return;
     _paused = paused;

@@ -1,7 +1,11 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 
-const _table = LaunchTarget.table('Size your bets', TablePreset.bet);
+const _table = LaunchTarget.table(
+  'Size your bets',
+  TableArgs(TablePreset.bet, system: CountingSystem.hiLo),
+);
 
 const betSizingLesson = Lesson(
   id: 'bet_sizing',

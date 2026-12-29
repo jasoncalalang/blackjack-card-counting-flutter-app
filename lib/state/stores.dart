@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/bet_advice.dart';
@@ -501,13 +503,14 @@ class StatsStore extends _SavedStore<_Stats> {
 
   TableStats get table => _state.table;
 
-  /// [bankroll] is the balance after the round. A bet graded right or fine
+  /// [net] is what the round won or lost, not the balance, so that it can be
+  /// added to a balance that is only read later. A bet graded right or fine
   /// counts as good.
   void addRound({
     required int hands,
     required int decisions,
     required int correct,
-    required Cents bankroll,
+    required Cents net,
     BetGrade? bet,
   }) => _apply(() {
     final t = table;
@@ -518,7 +521,7 @@ class StatsStore extends _SavedStore<_Stats> {
       correct: t.correct + correct,
       bets: t.bets + (bet == null ? 0 : 1),
       betsGood: t.betsGood + (bet == null || bet == BetGrade.off ? 0 : 1),
-      bankroll: bankroll,
+      bankroll: max(0, t.bankroll + net),
     );
   });
 

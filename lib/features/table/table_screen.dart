@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:ace_count/core/app_settings.dart';
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/engine/round_events.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/strategy/charts.dart';
@@ -15,21 +16,26 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class TableScreen extends StatelessWidget {
-  const TableScreen({super.key, this.preset = TablePreset.custom});
+  const TableScreen({super.key, this.preset = TablePreset.custom, this.system});
   final TablePreset preset;
+  final CountingSystem? system;
 
   @override
-  Widget build(BuildContext context) => TablePage(preset: preset);
+  Widget build(BuildContext context) =>
+      TablePage(preset: preset, system: system);
 }
 
-/// The practice table. [createShoe] lets a test deal known cards.
+/// The practice table. [system] replaces the learner's own counting system, for
+/// lessons that teach one. [createShoe] lets a test deal known cards.
 class TablePage extends StatefulWidget {
   const TablePage({
     super.key,
     this.preset = TablePreset.custom,
+    this.system,
     this.createShoe,
   });
   final TablePreset preset;
+  final CountingSystem? system;
   final ShoeFactory? createShoe;
 
   @override
@@ -42,11 +48,11 @@ class _TablePageState extends State<TablePage> {
   late final AppLifecycleListener _lifecycle;
   final _keys = FocusNode(debugLabel: 'Practice table');
   bool _ready = false, _flowing = false;
+  bool _background = false, _covered = false;
 
   /// Runs for a moment after the buttons change, so that the second half of a
   /// double tap cannot play whatever took their place.
   Timer? _settling;
-  static const _settleTime = Duration(milliseconds: 350);
   late (RoundPhase, int, bool) _shown;
   (RoundPhase, int, bool) get _buttons =>
       (_table.phase, _table.spokenId, _table.busy);
@@ -57,7 +63,7 @@ class _TablePageState extends State<TablePage> {
     super.didChangeDependencies();
     if (!_ready) {
       _ready = true;
-      final settings = _services.settings.value;
+      final settings = _settings;
       final options = TableOptions.forPreset(widget.preset, settings.table);
       final random = _services.newRandom();
       final createShoe = widget.createShoe;
@@ -80,9 +86,18 @@ class _TablePageState extends State<TablePage> {
       _shown = _buttons;
       _services.settings.addListener(_settingsChanged);
       _lifecycle = AppLifecycleListener(
-        onHide: () => _table.setPaused(true),
-        onShow: () => _table.setPaused(false),
+        onStateChange: (state) {
+          _background = state != AppLifecycleState.resumed;
+          _pause();
+        },
       );
+    }
+    final covered = !(ModalRoute.isCurrentOf(context) ?? true);
+    if (covered != _covered) {
+      _covered = covered;
+      _pause();
+      // The button that closed a sheet may lie over one of the table's.
+      if (!covered) _startSettling();
     }
     _table.instant = MediaQuery.accessibleNavigationOf(context);
   }
@@ -97,8 +112,16 @@ class _TablePageState extends State<TablePage> {
     super.dispose();
   }
 
+  AppSettings get _settings => switch (widget.system) {
+    null => _services.settings.value,
+    final system => _services.settings.value.copyWith(system: system),
+  };
+
+  /// No card may be dealt while the learner cannot see it.
+  void _pause() => _table.setPaused(_background || _covered);
+
   void _settingsChanged() {
-    final settings = _services.settings.value;
+    final settings = _settings;
     if (widget.preset == TablePreset.custom) {
       _table.setOptions(settings.table);
     }
@@ -118,8 +141,12 @@ class _TablePageState extends State<TablePage> {
   void _settle() {
     if (_buttons == _shown) return;
     _shown = _buttons;
+    _startSettling();
+  }
+
+  void _startSettling() {
     _settling?.cancel();
-    _settling = Timer(_settleTime, () {});
+    _settling = Timer(settleTime, () {});
   }
 
   void _deal() {
@@ -186,6 +213,7 @@ class _TablePageState extends State<TablePage> {
       context,
       _table,
       preset: widget.preset,
+      fixedSystem: widget.system != null,
       onChanged: _saveOptions,
     );
     if (!mounted) return;
@@ -201,6 +229,8 @@ class _TablePageState extends State<TablePage> {
           _table.log,
           title: 'This shoe so far',
         );
+      case TableMenuChoice.lastShoe:
+        await _summary();
       case TableMenuChoice.rules:
         await Navigator.of(context).pushNamed(AppRoutes.settings);
       case null:

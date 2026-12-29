@@ -24,10 +24,11 @@ String _labels(String codes) =>
         signed(system.tag(card.rank)),
     ].join(', '),
   ),
-  CountStep(:final groups, :final start) => (
+  CountStep(:final groups, :final start, :final system) => (
     question:
         'Count ${_labels(groups.join(' '))}'
-        '${start == 0 ? '' : ' from ${signed(start)}'}',
+        '${start == 0 ? '' : ' from ${signed(start)}'}'
+        '${system == CountingSystem.hiLo ? '' : ' in ${system.label}'}',
     answer: signed(countAnswer(step)),
   ),
   CancelStep(:final cards) => (
@@ -39,7 +40,9 @@ String _labels(String codes) =>
     answer: '${formatDecks(totalDecks - decksInTray)} left',
   ),
   TrueCountStep(:final running, :final decksLeft) => (
-    question: 'True count: ${signed(running)}, ${formatDecks(decksLeft)} left',
+    question:
+        'Running count ${signed(running)}, ${decksText(decksLeft)} left: '
+        'what is the true count?',
     answer: signed(trueCountAnswer(step)),
   ),
   DecisionStep(:final cases) => (
@@ -47,7 +50,7 @@ String _labels(String codes) =>
       for (final c in cases)
         '${_labels(c.hand)} against ${_labels(c.up)}'
             '${switch ((c.running, c.trueCount)) {
-              (final running?, _) => ' at running ${signed(running)}, ${formatDecks(c.decksLeft!)} decks left',
+              (final running?, _) => ' at running ${signed(running)}, ${decksText(c.decksLeft!)} left',
               (_, final tc?) => ' at true ${signed(tc)}',
               _ => '',
             }}',
@@ -63,7 +66,7 @@ String _labels(String codes) =>
   BetStep(:final trueCount, :final running, :final decksLeft) => (
     question: trueCount != null
         ? 'Bet at true count ${signed(trueCount)}'
-        : 'Bet at ${signed(running!)} with ${formatDecks(decksLeft!)} left',
+        : 'Bet at running count ${signed(running!)}, ${decksText(decksLeft!)} left',
     answer: unitsText(betAnswer(step)),
   ),
   _ => (question: step.title, answer: ''),
@@ -81,6 +84,7 @@ class QuizResults extends StatelessWidget {
     required this.onClose,
     required this.onRetry,
     required this.onReview,
+    required this.onOpenSteps,
     required this.onNextLesson,
   });
 
@@ -89,7 +93,7 @@ class QuizResults extends StatelessWidget {
   final int correct, total;
   final bool passed;
   final List<({LessonStep step, String review})> missed;
-  final VoidCallback onClose, onRetry, onNextLesson;
+  final VoidCallback onClose, onRetry, onNextLesson, onOpenSteps;
   final ValueChanged<String> onReview;
 
   @override
@@ -114,7 +118,16 @@ class QuizResults extends StatelessWidget {
               passed ? 'What you can do now' : 'You can retake this any time.',
               style: passed ? text.titleMedium : text.bodyLarge,
             ),
-            if (passed) Text(lesson.outcome, style: text.bodyLarge),
+            if (passed)
+              Text(lesson.outcome, style: text.bodyLarge)
+            else
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: onOpenSteps,
+                  child: const Text('Go through the lesson'),
+                ),
+              ),
             if (missed.isNotEmpty) ...[
               const SizedBox(height: Space.xl),
               const SectionTitle('Worth another look'),
@@ -142,30 +155,33 @@ class QuizResults extends StatelessWidget {
       ),
       bottom: Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.m),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!passed)
-              FilledButton(onPressed: onRetry, child: const Text('Try again'))
-            else if (next != null)
-              FilledButton(
-                onPressed: onNextLesson,
-                child: Text(
-                  'Next lesson: ${next.title}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            passed && next == null
-                ? FilledButton(
-                    onPressed: onClose,
-                    child: const Text('Back to lessons'),
-                  )
-                : TextButton(
-                    onPressed: onClose,
-                    child: const Text('Back to lessons'),
+        child: TapGuard(
+          fromStart: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!passed)
+                FilledButton(onPressed: onRetry, child: const Text('Try again'))
+              else if (next != null)
+                FilledButton(
+                  onPressed: onNextLesson,
+                  child: Text(
+                    'Next lesson: ${next.title}',
+                    textAlign: TextAlign.center,
                   ),
-          ],
+                ),
+              passed && next == null
+                  ? FilledButton(
+                      onPressed: onClose,
+                      child: const Text('Back to lessons'),
+                    )
+                  : TextButton(
+                      onPressed: onClose,
+                      child: const Text('Back to lessons'),
+                    ),
+            ],
+          ),
         ),
       ),
     );
@@ -199,7 +215,11 @@ class _Missed extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(question, style: text.bodyLarge),
+            Text(
+              question,
+              semanticsLabel: spokenText(question),
+              style: text.bodyLarge,
+            ),
             const SizedBox(height: Space.xs),
             Text('Answer: $answer', style: text.titleSmall),
             if (step case ChoiceStep(:final explanation)) Text(explanation),

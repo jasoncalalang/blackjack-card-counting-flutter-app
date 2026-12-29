@@ -27,12 +27,6 @@ class StrategyGrid extends StatelessWidget {
 
   static const _ups = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
-  static String _rowLabel(ChartTable table, int row) => switch (table) {
-    ChartTable.hard => row == 18 ? '18+' : '$row',
-    ChartTable.soft => 'A,${row - 11}',
-    ChartTable.pair => row == 11 ? 'A,A' : '$row,$row',
-  };
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -111,7 +105,7 @@ class StrategyGrid extends StatelessWidget {
                     header: heading('', headerW),
                     rows: [
                       for (final row in rows)
-                        heading(_rowLabel(table, row), headerW),
+                        heading(rowName(table, row), headerW),
                     ],
                   ),
                 ),

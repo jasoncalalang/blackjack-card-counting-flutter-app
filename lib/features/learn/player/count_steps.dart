@@ -15,7 +15,7 @@ Widget countRail({
   required int? value,
   required int start,
   required ValueChanged<int>? onChanged,
-}) => LessonRail(
+}) => AskRail(
   value: value,
   start: start,
   min: min(-20, start - 10),
@@ -23,47 +23,6 @@ Widget countRail({
   label: 'Running count',
   onChanged: onChanged,
 );
-
-/// The rail in lessons. [value] is null until the learner sets one, so that
-/// the starting position is never taken for an answer.
-class LessonRail extends StatelessWidget {
-  const LessonRail({
-    super.key,
-    required this.value,
-    required this.label,
-    required this.onChanged,
-    this.start = 0,
-    this.min = -20,
-    this.max = 20,
-  });
-  final int? value;
-  final int start, min, max;
-  final String label;
-  final ValueChanged<int>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      AnswerRail(
-        value: value ?? start,
-        answered: value != null,
-        min: min,
-        max: max,
-        label: label,
-        onChanged: onChanged,
-      ),
-      if (value == null)
-        ExcludeSemantics(
-          child: Text(
-            'Move the bead to your answer, or tap it for ${signed(start)}.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-    ],
-  );
-}
 
 /// Why [given] is wrong, without giving the answer away.
 String countHint({
@@ -234,8 +193,8 @@ class _Dealt extends StatelessWidget {
           Text(label, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: Space.s),
         ],
-        Semantics(
-          liveRegion: true,
+        LiveLabel(
+          label: spokenCards(cards),
           child: CardFan(
             cards: cards,
             width: cardWidthFor(box.maxWidth, cards.length, max: 120),

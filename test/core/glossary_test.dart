@@ -8,7 +8,7 @@ const _ids =
     'upcard stiff_hand hard_hand soft_hand natural push s17 h17 das '
     'late_surrender insurance index deviation unit spread bankroll variance '
     'risk_of_ruin balanced unbalanced tag basic_strategy illustrious_18 fab_4 '
-    'key_count';
+    'key_count bust hit stand double';
 
 void main() {
   test('has exactly the agreed ids', () {

@@ -158,11 +158,10 @@ class TableActions extends StatelessWidget {
               icon: const Icon(Icons.remove),
             ),
             Expanded(
-              child: Semantics(
-                container: true,
-                label: 'Bet',
-                value: '${formatChips(table.bet)}, ${plural(units, 'unit')}',
-                excludeSemantics: true,
+              // The buttons keep the focus, so a new bet has to be read out.
+              child: LiveLabel(
+                label:
+                    'Bet ${formatChips(table.bet)}, ${plural(units, 'unit')}',
                 child: Column(
                   children: [
                     FittedBox(

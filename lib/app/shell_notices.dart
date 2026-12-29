@@ -65,6 +65,7 @@ class _ShellNoticesState extends State<ShellNotices> {
             : ShellNotices.settingNotSaved,
         actionLabel: 'Retry',
         onAction: _retry,
+        live: true,
       );
     }
     _retryFailed = false;
@@ -75,6 +76,7 @@ class _ShellNoticesState extends State<ShellNotices> {
           : ShellNotices.lostSettings,
       actionLabel: 'Close',
       onAction: () => setState(() => _seen[_services] = true),
+      live: true,
     );
   }
 
@@ -100,15 +102,7 @@ class _ShellNoticesState extends State<ShellNotices> {
               constraints: BoxConstraints(maxHeight: box.maxHeight * 0.45),
               child: SafeArea(
                 top: false,
-                child: SingleChildScrollView(
-                  primary: false,
-                  child: Semantics(
-                    container: true,
-                    liveRegion: true,
-                    explicitChildNodes: true,
-                    child: notice,
-                  ),
-                ),
+                child: SingleChildScrollView(primary: false, child: notice),
               ),
             ),
           ],

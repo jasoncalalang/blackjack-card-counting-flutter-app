@@ -25,6 +25,7 @@ class LessonPlayer extends StatefulWidget {
     required this.lesson,
     this.next,
     this.quizOnly = false,
+    this.openSteps = false,
   });
   final Lesson lesson;
   final Lesson? next;
@@ -32,6 +33,9 @@ class LessonPlayer extends StatefulWidget {
   /// Go straight to the quiz. The saved place in the lesson is kept unless
   /// the quiz is passed.
   final bool quizOnly;
+
+  /// Open the steps even when only the quiz is left.
+  final bool openSteps;
 
   @override
   State<LessonPlayer> createState() => _LessonPlayerState();
@@ -58,6 +62,9 @@ class _LessonPlayerState extends State<LessonPlayer> {
   List<_QuizTurn> _turns = [];
   int _turn = 0;
   int _attempt = 0;
+
+  /// The quiz opened without its lesson, which may be long ago.
+  bool _resumedQuiz = false;
   int _correct = 0;
   bool? _answer;
   List<({LessonStep step, String review})> _missed = [];
@@ -74,7 +81,10 @@ class _LessonPlayerState extends State<LessonPlayer> {
       _startQuiz();
     } else if (saved.stepId == quizStepId && !saved.completed) {
       _reached = _lesson.steps.length;
-      _startQuiz();
+      if (!widget.openSteps) {
+        _resumedQuiz = true;
+        _startQuiz();
+      }
     } else {
       final at = _lesson.steps.indexWhere((s) => s.id == saved.stepId);
       _index = max(0, at);
@@ -121,6 +131,20 @@ class _LessonPlayerState extends State<LessonPlayer> {
     _keepPlace = true;
     _startQuiz();
   });
+
+  /// Back to the steps: from the start, or from the saved place when the
+  /// learner had gone straight to the quiz.
+  void _openSteps() {
+    final saved = _services.progress.of(_lesson.id).stepId;
+    setState(() {
+      _index = max(0, _lesson.steps.indexWhere((s) => s.id == saved));
+      _phase = _Phase.steps;
+      _keepPlace = false;
+      _resumedQuiz = false;
+      _reached = max(_reached, _index);
+    });
+    _save();
+  }
 
   void _startQuiz() {
     _phase = _Phase.quiz;
@@ -237,6 +261,7 @@ class _LessonPlayerState extends State<LessonPlayer> {
       onClose: _close,
       onRetry: () => setState(_startQuiz),
       onReview: _openReview,
+      onOpenSteps: _openSteps,
       onNextLesson: () => Navigator.of(context).pushReplacementNamed(
         AppRoutes.lesson,
         arguments: LessonArgs(widget.next!.id),
@@ -290,6 +315,9 @@ class _LessonPlayerState extends State<LessonPlayer> {
       onClose: _close,
       onNext: () => _nextQuestion(index),
       onAnswered: _answered,
+      onOpenSteps: _resumedQuiz && index == 0 && _answer == null
+          ? _openSteps
+          : null,
       child: StepView(turn.step, key: ValueKey('$_attempt $index')),
     );
   }

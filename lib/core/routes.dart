@@ -5,7 +5,7 @@ abstract final class AppRoutes {
   static const shell = '/';
   static const lesson = '/lesson'; // LessonArgs
   static const drill = '/drill'; // DrillArgs
-  static const table = '/table'; // TablePreset, or null for custom
+  static const table = '/table'; // TableArgs or TablePreset; null for custom
   static const counter = '/counter';
   static const reference = '/reference'; // ReferenceArgs
   static const settings = '/settings';
@@ -24,10 +24,17 @@ enum TablePreset {
   final String title;
 }
 
+class TableArgs {
+  const TableArgs(this.preset, {this.system});
+  final TablePreset preset;
+  final CountingSystem? system; // overrides the setting at this table
+}
+
 class LessonArgs {
-  const LessonArgs(this.lessonId, {this.quizOnly = false});
+  const LessonArgs(this.lessonId, {this.quizOnly = false, this.steps = false});
   final String lessonId;
   final bool quizOnly;
+  final bool steps; // open the steps even when only the quiz is left
 }
 
 class DrillArgs {

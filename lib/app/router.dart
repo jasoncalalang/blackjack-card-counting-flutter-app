@@ -15,6 +15,10 @@ Route<void>? onGenerateRoute(RouteSettings s) {
   final screen = switch ((s.name, s.arguments)) {
     (AppRoutes.lesson, final LessonArgs args) => LessonScreen(args: args),
     (AppRoutes.drill, final DrillArgs args) => DrillScreen(args: args),
+    (AppRoutes.table, final TableArgs args) => TableScreen(
+      preset: args.preset,
+      system: args.system,
+    ),
     (AppRoutes.table, final TablePreset preset) => TableScreen(preset: preset),
     (AppRoutes.table, null) => const TableScreen(),
     (AppRoutes.counter, _) => const PracticeCounterScreen(),

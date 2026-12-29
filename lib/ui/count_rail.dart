@@ -296,6 +296,47 @@ class AnswerRail extends StatelessWidget {
   }
 }
 
+/// An [AnswerRail] that starts as a question. [value] is null until the learner sets one, so that
+/// the starting position is never taken for an answer.
+class AskRail extends StatelessWidget {
+  const AskRail({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.onChanged,
+    this.start = 0,
+    this.min = -20,
+    this.max = 20,
+  });
+  final int? value;
+  final int start, min, max;
+  final String label;
+  final ValueChanged<int>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      AnswerRail(
+        value: value ?? start,
+        answered: value != null,
+        min: min,
+        max: max,
+        label: label,
+        onChanged: onChanged,
+      ),
+      if (value == null)
+        ExcludeSemantics(
+          child: Text(
+            'Move the bead to your answer, or tap it for ${signed(start)}.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+    ],
+  );
+}
+
 class _StepButton extends StatelessWidget {
   const _StepButton({
     required this.icon,
@@ -420,7 +461,8 @@ class _StepIntent extends Intent {
   final int by;
 }
 
-/// Half-deck stepper.
+/// Half-deck stepper. While [answered] is false it shows a question mark: a
+/// button moves on from [decks], and a tap on the question mark takes it.
 class DeckStepper extends StatelessWidget {
   const DeckStepper({
     super.key,
@@ -429,21 +471,27 @@ class DeckStepper extends StatelessWidget {
     this.min = 0.5,
     required this.max,
     this.label = 'Decks left',
+    this.answered = true,
   });
   final double decks, min, max;
   final ValueChanged<double>? onChanged;
   final String label;
+  final bool answered;
 
   @override
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
     final text = Theme.of(context).textTheme;
+    final muted = text.bodySmall!.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     void set(double v) {
       Haptics.select(context);
       onChanged!(v.clamp(min, max).toDouble());
     }
 
-    return Row(
+    final ask = answered || onChanged == null ? null : () => set(decks);
+    final row = Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _StepButton(
@@ -454,30 +502,33 @@ class DeckStepper extends StatelessWidget {
               : () => set(((decks * 2).ceil() - 1) / 2),
         ),
         Flexible(
+          // The buttons keep the focus, so a new value has to be read out.
           child: Semantics(
             container: true,
-            label: label,
-            value: formatDecks(decks),
+            liveRegion: true,
+            button: ask == null ? null : true,
+            label: answered
+                ? '$label, ${formatDecks(decks)}'
+                : '$label, not answered. Double tap for ${formatDecks(decks)}',
+            onTap: ask,
             excludeSemantics: true,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 88),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    formatDecks(decks),
-                    style: text.headlineMedium!.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: ask,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 88, minHeight: 48),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      answered ? formatDecks(decks) : '?',
+                      style: text.headlineMedium!.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: text.bodySmall!.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                    Text(label, textAlign: TextAlign.center, style: muted),
+                  ],
+                ),
               ),
             ),
           ),
@@ -488,6 +539,21 @@ class DeckStepper extends StatelessWidget {
           onPressed: onChanged == null || decks >= max
               ? null
               : () => set(((decks * 2).floor() + 1) / 2),
+        ),
+      ],
+    );
+    if (answered) return row;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        row,
+        ExcludeSemantics(
+          child: Text(
+            'Set your answer with − and +, or tap the question mark for '
+            '${formatDecks(decks)}.',
+            textAlign: TextAlign.center,
+            style: muted,
+          ),
         ),
       ],
     );

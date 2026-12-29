@@ -110,6 +110,7 @@ void main() {
     await driver.tapText(lesson.links.single.label);
     await tester.pumpAndSettle();
     expect(find.byType(DrillScreen), findsOneWidget);
+    await tester.pump(settleTime);
     final level = drillLevels[DrillId.cardFlash]!.first;
     for (var i = 0; i < level.items; i++) {
       final card = tester
@@ -131,6 +132,7 @@ void main() {
       services.stats.status(DrillId.cardFlash, 'hiLo', 1),
       SkillStatus.proficient,
     );
+    await tester.pump(settleTime);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     await driver.tapText('Back to lessons');

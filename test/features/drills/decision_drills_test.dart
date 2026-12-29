@@ -81,6 +81,7 @@ Future<AppServices> _pump(
 }
 
 Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.pump(settleTime); // new buttons ignore taps at first
   final target = find.text(label);
   await tester.ensureVisible(target);
   await tester.tap(target);
@@ -114,7 +115,7 @@ void main() {
         expect(_cards(tester).$1, 10);
         expect(find.text('Hard 16'), findsOneWidget);
         expect(find.text('Surrender'), findsNothing);
-        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 2) - settleTime);
         await _tap(tester, 'Hit');
         expect(find.byType(FeedbackPanel), findsOneWidget);
         expect(find.text('Next'), findsNothing);

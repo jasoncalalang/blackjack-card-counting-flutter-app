@@ -220,6 +220,23 @@ class CountedExhibit extends StatelessWidget {
   );
 }
 
+/// What [HandsView] shows, in one sentence for each side.
+String spokenHands(
+  List<PlayingCard> player,
+  List<PlayingCard> dealer, {
+  int dealerHidden = 0,
+}) => [
+  if (dealer.isNotEmpty) _spokenSide('Dealer', dealer, dealerHidden),
+  if (player.isNotEmpty) _spokenSide('You', player, 0),
+].join('. ');
+
+String _spokenSide(String who, List<PlayingCard> cards, int hidden) =>
+    '$who: ${spokenCards(cards)}'
+    '${hidden > 0 ? ', one card face down' : ''}${_about(cards)}';
+
+String _about(List<PlayingCard> cards) =>
+    cards.length > 1 ? ', ${BlackjackHand(cards).describe}' : '';
+
 /// The dealer's upcard and the learner's hand, with a word about each.
 class HandsView extends StatelessWidget {
   const HandsView({
@@ -237,46 +254,26 @@ class HandsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.titleSmall!
         .copyWith(color: onTable ? AceColors.of(context).onTable : null);
-    Widget side(
-      String who,
-      List<PlayingCard> cards,
-      int hidden,
-      String about,
-    ) => Column(
+    Widget side(String who, List<PlayingCard> cards, int hidden) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExcludeSemantics(child: Text('$who$about', style: style)),
+        ExcludeSemantics(child: Text('$who${_about(cards)}', style: style)),
         const SizedBox(height: Space.s),
         CardFan(
           cards: cards,
           hidden: hidden,
           width: 76,
-          semanticLabel:
-              '$who: ${spokenCards(cards)}'
-              '${hidden > 0 ? ', one card face down' : ''}$about',
+          semanticLabel: _spokenSide(who, cards, hidden),
         ),
       ],
     );
-    final dealerHand = BlackjackHand(dealer);
     return Wrap(
       spacing: Space.xl,
       runSpacing: Space.l,
       children: [
-        if (dealer.isNotEmpty)
-          side(
-            'Dealer',
-            dealer,
-            dealerHidden,
-            dealer.length > 1 ? ', ${dealerHand.describe}' : '',
-          ),
-        if (player.isNotEmpty)
-          side(
-            'You',
-            player,
-            0,
-            player.length > 1 ? ', ${BlackjackHand(player).describe}' : '',
-          ),
+        if (dealer.isNotEmpty) side('Dealer', dealer, dealerHidden),
+        if (player.isNotEmpty) side('You', player, 0),
       ],
     );
   }

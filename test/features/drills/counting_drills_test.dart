@@ -480,8 +480,10 @@ void main() {
 
     testWidgets('tapping the card turns the next one', (tester) async {
       await _start(tester, _run(DrillId.deckCountdown, 1), _Finished());
+      await tester.pump(settleTime);
       await tester.tap(find.byType(PlayingCardView));
       await tester.pump();
+      await tester.pump(settleTime);
       expect(find.text('1 of 51'), findsOneWidget);
       await tester.tap(find.byType(PlayingCardView));
       await tester.pump();
@@ -516,6 +518,7 @@ void main() {
       size: const Size(320, 568),
       textScale: 2,
     );
+    await tester.pump(settleTime);
     expect(find.byType(DeckTray).hitTestable(), findsOneWidget);
     expect(find.byKey(scrollCueKey), findsOneWidget);
   });

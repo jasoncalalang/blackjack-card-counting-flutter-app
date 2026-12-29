@@ -117,7 +117,7 @@ class _TableFeltState extends State<TableFelt> {
       final strip = split && !sideBySide;
       final chrome =
           48 * scale +
-          (_table.note == null ? 72 : 112) * scale.clamp(1, 1.6) +
+          _middle(context, width, scale) +
           (strip ? 56 * scale.clamp(1, 1.6) : 0) +
           (sideBySide ? 28 * scale : 0) +
           Space.xl;
@@ -173,6 +173,29 @@ class _TableFeltState extends State<TableFelt> {
       );
     },
   );
+
+  /// Height of the count, or of the note that takes its place.
+  double _middle(BuildContext context, double width, double scale) {
+    final note = _table.note;
+    if (note == null) return 72 * scale.clamp(1, 1.6);
+    // Beside the words: page and panel padding, the icon and the close button.
+    final room = math.min(480, width - 2 * Space.s) - 24 - 24 - Space.s - 48;
+    double lines(String words, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: words, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(48, room.toDouble()));
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    return lines(note.title, _text.titleSmall!) +
+        lines(note.message, _text.bodyMedium!) +
+        2 * Space.m +
+        2 * Space.s;
+  }
 
   Widget _dealer(double cardWidth) {
     final cards = [

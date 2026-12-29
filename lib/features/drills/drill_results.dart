@@ -107,27 +107,30 @@ class DrillResults extends StatelessWidget {
       ),
       bottom: Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.m),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.s,
-          children: [
-            if (onNextLevel case final next?)
-              FilledButton(
-                onPressed: next,
-                child: Text('Try level ${run.level.number + 1}'),
-              ),
-            if (largeText(context)) ...[
-              again,
-              done,
-            ] else
-              Row(
-                spacing: Space.s,
-                children: [
-                  Expanded(child: again),
-                  Expanded(child: done),
-                ],
-              ),
-          ],
+        child: TapGuard(
+          fromStart: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.s,
+            children: [
+              if (onNextLevel case final next?)
+                FilledButton(
+                  onPressed: next,
+                  child: Text('Try level ${run.level.number + 1}'),
+                ),
+              if (largeText(context)) ...[
+                again,
+                done,
+              ] else
+                Row(
+                  spacing: Space.s,
+                  children: [
+                    Expanded(child: again),
+                    Expanded(child: done),
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );

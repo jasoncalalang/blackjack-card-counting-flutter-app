@@ -1,7 +1,6 @@
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/diagnosis.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
-import 'package:ace_count/features/learn/player/count_steps.dart';
 import 'package:ace_count/features/learn/player/exhibits.dart';
 import 'package:ace_count/features/learn/player/step_frame.dart';
 import 'package:ace_count/features/learn/player/two_tries.dart';
@@ -70,7 +69,8 @@ class _TrayViewState extends State<TrayView> with TwoTries {
       ),
     ],
     actions: DeckStepper(
-      decks: _value ?? widget.step.totalDecks.toDouble(),
+      decks: _value ?? widget.step.totalDecks / 2,
+      answered: _value != null,
       max: widget.step.totalDecks.toDouble(),
       onChanged: settled ? null : (v) => setState(() => _value = v),
     ),
@@ -133,6 +133,15 @@ class _TrueCountViewState extends State<TrueCountView> with TwoTries {
                 decksInTray: total - step.decksLeft,
               ),
             ),
+      figure: total != null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LabelValue('Running count', signed(step.running)),
+                LabelValue('Decks left', formatDecks(step.decksLeft)),
+              ],
+            ),
       body: [
         Prose(
           total == null
@@ -140,16 +149,9 @@ class _TrueCountViewState extends State<TrueCountView> with TwoTries {
               : 'This is a $total deck shoe. Judge the decks left from the '
                     'tray, then work out the true count.',
         ),
-        if (total == null)
-          Column(
-            children: [
-              LabelValue('Running count', signed(step.running)),
-              LabelValue('Decks left', formatDecks(step.decksLeft)),
-            ],
-          ),
         const RoundingNote(),
       ],
-      actions: LessonRail(
+      actions: AskRail(
         value: _value,
         label: 'True count',
         onChanged: settled ? null : (v) => setState(() => _value = v),

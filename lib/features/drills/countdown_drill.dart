@@ -27,7 +27,7 @@ class _CountdownDrillState extends State<CountdownDrill>
   late final CountdownProblem _problem;
   _Phase _phase = _Phase.ready;
   int _index = 0;
-  int _value = 0;
+  int? _value; // null until the learner sets one
   int? _guess; // index into _groups
 
   @override
@@ -44,7 +44,6 @@ class _CountdownDrillState extends State<CountdownDrill>
       system: run.system,
       decks: 1,
     ).countdown();
-    _value = _problem.start;
   }
 
   void _turn() {
@@ -73,7 +72,7 @@ class _CountdownDrillState extends State<CountdownDrill>
           DrillMistake(
             'The count after 51 cards',
             signed(_problem.answer),
-            signed(_value),
+            signed(_value!),
           ),
         );
       }
@@ -103,6 +102,7 @@ class _CountdownDrillState extends State<CountdownDrill>
     return DrillFrame(
       run: run,
       session: session,
+      buttons: (_phase, _last),
       // Once the count is given only the bonus question is left.
       onLeave: () => finish(completed: session.attempts > 0),
       progressText: turning ? '${_index + 1} of $cards' : '$cards cards',
@@ -170,10 +170,11 @@ class _CountdownDrillState extends State<CountdownDrill>
               width: double.infinity,
               child: Center(
                 heightFactor: 1,
-                child: Semantics(
-                  container: true,
-                  liveRegion:
-                      !ready && MediaQuery.accessibleNavigationOf(context),
+                child: LiveLabel(
+                  label: ready
+                      ? 'Face-down card'
+                      : _problem.shown[_index].spoken,
+                  live: !ready && MediaQuery.accessibleNavigationOf(context),
                   child: PlayingCardView(
                     card: ready ? null : _problem.shown[_index],
                     width: drillCardWidth(context, box.maxWidth),
@@ -205,15 +206,16 @@ class _CountdownDrillState extends State<CountdownDrill>
     return Column(
       children: [
         const DrillQuestion('What is the count?'),
-        AnswerRail(
+        AskRail(
           value: _value,
+          start: _problem.start,
           min: min,
           max: max,
           label: 'Running count',
           onChanged: (v) => setState(() => _value = v),
         ),
         const SizedBox(height: Space.m),
-        DrillButton('Check', onPressed: _check),
+        DrillButton('Check', onPressed: _value == null ? null : _check),
       ],
     );
   }
@@ -239,7 +241,7 @@ class _CountdownDrillState extends State<CountdownDrill>
       );
     }
     final diagnosis = diagnoseCount(
-      given: _value,
+      given: _value!,
       correct: answer,
       cards: _problem.shown,
       start: _problem.start,
@@ -251,7 +253,7 @@ class _CountdownDrillState extends State<CountdownDrill>
         FeedbackPanel(
           correct: false,
           message:
-              'The count is ${signed(answer)}, you said ${signed(_value)}. '
+              'The count is ${signed(answer)}, you said ${signed(_value!)}. '
               '${diagnosis.message}',
         ),
         const SizedBox(height: Space.l),

@@ -211,7 +211,7 @@ final _glossaryIds =
             'upcard stiff_hand hard_hand soft_hand natural push s17 h17 das '
             'late_surrender insurance index deviation unit spread bankroll '
             'variance risk_of_ruin balanced unbalanced tag basic_strategy '
-            'illustrious_18 fab_4 key_count')
+            'illustrious_18 fab_4 key_count bust')
         .split(' ');
 
 bool _isQuestion(LessonStep s) => switch (s) {
@@ -401,7 +401,7 @@ void main() {
 
     test('launch targets match the outline', () {
       String name(LaunchTarget t) => t.drill == null
-          ? t.table!.name
+          ? t.table!.preset.name
           : '${t.drill!.id.name} ${t.drill!.level}';
       expect(
         {
@@ -419,7 +419,7 @@ void main() {
           'at_the_table.go_table': 'followAlong',
         },
       );
-      expect(lessonById('at_the_table')!.links.map((t) => t.table), [
+      expect(lessonById('at_the_table')!.links.map((t) => t.table!.preset), [
         TablePreset.followAlong,
         TablePreset.count,
         TablePreset.bet,

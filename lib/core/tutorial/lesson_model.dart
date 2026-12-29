@@ -49,10 +49,10 @@ class QuizItem {
 /// Where a lesson sends the learner to practise.
 class LaunchTarget {
   const LaunchTarget.drill(this.label, DrillArgs this.drill) : table = null;
-  const LaunchTarget.table(this.label, TablePreset this.table) : drill = null;
+  const LaunchTarget.table(this.label, TableArgs this.table) : drill = null;
   final String label;
   final DrillArgs? drill;
-  final TablePreset? table;
+  final TableArgs? table;
 }
 
 sealed class Exhibit {

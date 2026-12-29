@@ -1,9 +1,10 @@
+import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/routes.dart';
 import 'package:ace_count/core/tutorial/lesson_model.dart';
 
 const _followAlong = LaunchTarget.table(
   'Follow along',
-  TablePreset.followAlong,
+  TableArgs(TablePreset.followAlong, system: CountingSystem.hiLo),
 );
 
 const atTheTableLesson = Lesson(
@@ -17,9 +18,18 @@ const atTheTableLesson = Lesson(
   outcome: 'You can run the whole routine: count, bet, play, count again.',
   links: [
     _followAlong,
-    LaunchTarget.table('Keep the count', TablePreset.count),
-    LaunchTarget.table('Size your bets', TablePreset.bet),
-    LaunchTarget.table('Full practice', TablePreset.full),
+    LaunchTarget.table(
+      'Keep the count',
+      TableArgs(TablePreset.count, system: CountingSystem.hiLo),
+    ),
+    LaunchTarget.table(
+      'Size your bets',
+      TableArgs(TablePreset.bet, system: CountingSystem.hiLo),
+    ),
+    LaunchTarget.table(
+      'Full practice',
+      TableArgs(TablePreset.full, system: CountingSystem.hiLo),
+    ),
   ],
   steps: [
     RevealStep(

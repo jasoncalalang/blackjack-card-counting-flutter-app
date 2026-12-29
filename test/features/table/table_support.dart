@@ -43,7 +43,7 @@ Future<(TableController, AppServices)> newTable(
       hands: 0,
       decisions: 0,
       correct: 0,
-      bankroll: bankroll,
+      net: bankroll - startingBankroll,
     );
   }
   final table = TableController(

@@ -142,8 +142,12 @@ class _GuidedHandViewState extends State<GuidedHandView> with TwoTries {
         shape: Theme.of(context).cardTheme.shape,
         child: Padding(
           padding: const EdgeInsets.all(Space.l),
-          child: Semantics(
-            liveRegion: true,
+          child: LiveLabel(
+            label: spokenHands(
+              player,
+              dealer,
+              dealerHidden: dealer.length == 1 ? 1 : 0,
+            ),
             child: HandsView(
               player: player,
               dealer: dealer,

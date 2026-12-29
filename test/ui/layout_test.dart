@@ -318,6 +318,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      await tester.pump(settleTime);
       await tester.tap(find.text('Submit'));
       await tester.pumpAndSettle();
       expect(await picked, 7);

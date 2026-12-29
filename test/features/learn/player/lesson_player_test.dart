@@ -401,6 +401,7 @@ void main() {
     expect(driver.canGoOn, isFalse);
     expect(find.text('?'), findsOneWidget);
     // The bead waits in the middle, on 0, which is the answer.
+    await tester.pump(settleTime);
     await tester.tap(find.text('?'));
     await tester.pump();
     expect(find.text('?'), findsNothing);
@@ -471,7 +472,8 @@ void main() {
             ),
           ),
         );
-        void inView() {
+        Future<void> inView() async {
+          await tester.pump(settleTime);
           for (final finder in [driver.primary, find.byType(AnswerRail)]) {
             final box = tester.getRect(finder);
             expect(box.top, greaterThanOrEqualTo(0));
@@ -480,12 +482,12 @@ void main() {
           }
         }
 
-        inView();
+        await inView();
         expect(find.text('+7').hitTestable(), findsOneWidget);
         await driver.setRail(1);
         await driver.next();
         expect(find.text('Not quite'), findsOneWidget);
-        inView();
+        await inView();
       });
     }
   });

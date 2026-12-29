@@ -24,6 +24,9 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
   /// Negative when the learner says more is left than the entries suggest.
   int _unentered = 0;
 
+  /// The last change was to the decks left, not a card.
+  bool _decksChanged = false;
+
   int get _total => _counter.decks * 52;
   int get _cardsLeft => (_counter.cardsRemaining - _unentered).clamp(0, _total);
   bool get _finished => _counter.cardsSeen >= _total;
@@ -39,13 +42,19 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
   }
 
   void _count(int tag) {
-    setState(() => _counter.addTag(tag));
+    setState(() {
+      _counter.addTag(tag);
+      _decksChanged = false;
+    });
     Haptics.select(context);
     _say(_finished ? _finishText : null);
   }
 
   void _undo() {
-    setState(_counter.undo);
+    setState(() {
+      _counter.undo();
+      _decksChanged = false;
+    });
     Haptics.select(context);
     _say(null);
   }
@@ -191,9 +200,28 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) {
-                  final numbers = _pane(_numbers(context));
-                  final controls = _pane(_controls(context));
-                  if (box.maxWidth > box.maxHeight && box.maxWidth >= 480) {
+                  final beside =
+                      box.maxWidth > box.maxHeight && box.maxWidth >= 480;
+                  final short = box.maxHeight < 480;
+                  final numbers = _pane(
+                    _numbers(context, decks: !beside, short: short),
+                    tight: short,
+                  );
+                  // On its side a phone is short, so the decks go with the
+                  // other controls.
+                  final controls = _pane(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _controls(context),
+                        if (beside && _counter.system.usesTrueCount) ...[
+                          const SizedBox(height: Space.m),
+                          ..._decks(context),
+                        ],
+                      ],
+                    ),
+                  );
+                  if (beside) {
                     return Row(
                       children: [
                         Expanded(child: Center(child: numbers)),
@@ -224,14 +252,16 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
     ),
   );
 
-  Widget _pane(Widget child) => SingleChildScrollView(
-    primary: false,
-    padding: const EdgeInsets.symmetric(vertical: Space.m),
-    child: ContentWidth(max: Space.proseMax, child: child),
-  );
+  Widget _pane(Widget child, {bool tight = false}) =>
+      CuedScroll(padding: tight ? Space.xs : Space.m, child: child);
 
-  Widget _numbers(BuildContext context) {
+  Widget _numbers(
+    BuildContext context, {
+    required bool decks,
+    required bool short,
+  }) {
     final system = _counter.system;
+    final gap = SizedBox(height: short ? Space.xs : Space.m);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -246,32 +276,37 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
             ),
           ),
         ),
-        const SizedBox(height: Space.s),
+        if (!short) const SizedBox(height: Space.s),
         // The number speaks for both, so the rail is left out for screen
         // readers. It is live only where announcements are not available.
-        ExcludeSemantics(
-          child: CountRail(
-            value: _counter.running,
-            label: 'Running count',
-            start: system.isBalanced
-                ? null
-                : system.initialRunningCount(_counter.decks),
+        if (!short)
+          ExcludeSemantics(
+            child: CountRail(
+              value: _counter.running,
+              label: 'Running count',
+              start: system.isBalanced
+                  ? null
+                  : system.initialRunningCount(_counter.decks),
+            ),
           ),
-        ),
-        const SizedBox(height: Space.s),
+        if (!short) const SizedBox(height: Space.s),
         Semantics(
           liveRegion: !MediaQuery.supportsAnnounceOf(context),
           child: CountReadout(value: _counter.running, label: 'Running count'),
         ),
-        const SizedBox(height: Space.m),
-        if (system.usesTrueCount)
-          ..._trueCount(context)
-        else
+        gap,
+        if (system.usesTrueCount) ...[
+          _trueCount(context),
+          if (decks) ...[
+            if (!short) const SizedBox(height: Space.s),
+            ..._decks(context),
+          ],
+        ] else
           Text(
             '${system.label} does not use a true count. Read the running count on its own.',
             textAlign: TextAlign.center,
           ),
-        const SizedBox(height: Space.m),
+        gap,
         Text(
           'Cards seen ${_counter.cardsSeen} of $_total',
           textAlign: TextAlign.center,
@@ -286,30 +321,40 @@ class _PracticeCounterScreenState extends State<PracticeCounterScreen> {
     );
   }
 
-  List<Widget> _trueCount(BuildContext context) {
-    // Half decks, because that is what the stepper shows.
-    const estimate = DeckEstimate.half;
-    final value = trueCount(
-      running: _counter.running,
-      cardsRemaining: _cardsLeft,
-      rounding: SettingsScope.of(context).rounding,
-      estimate: estimate,
-    );
+  // Half decks, because that is what the stepper shows.
+  static const _estimate = DeckEstimate.half;
+
+  int get _trueNow => trueCount(
+    running: _counter.running,
+    cardsRemaining: _cardsLeft,
+    rounding: SettingsScope.of(context).rounding,
+    estimate: _estimate,
+  );
+
+  Widget _trueCount(BuildContext context) => LiveLabel(
+    label: 'True count ${spokenSigned(_trueNow)}',
+    // After a card the running count is read out instead.
+    live: _decksChanged && !MediaQuery.supportsAnnounceOf(context),
+    child: Text(
+      'True count ${signed(_trueNow)}',
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.headlineMedium!
+          .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+    ),
+  );
+
+  List<Widget> _decks(BuildContext context) {
     return [
-      Text(
-        'True count ${signed(value)}',
-        semanticsLabel: 'True count ${spokenSigned(value)}',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.headlineMedium!
-            .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-      ),
-      const SizedBox(height: Space.s),
       DeckStepper(
-        decks: estimatedCards(_cardsLeft, estimate) / 52,
+        decks: estimatedCards(_cardsLeft, _estimate) / 52,
         max: _counter.decks.toDouble(),
-        onChanged: (decks) => setState(
-          () => _unentered = _counter.cardsRemaining - cardsFromDecks(decks),
-        ),
+        onChanged: (decks) {
+          setState(() {
+            _unentered = _counter.cardsRemaining - cardsFromDecks(decks);
+            _decksChanged = true;
+          });
+          announce(context, 'True count ${spokenSigned(_trueNow)}');
+        },
       ),
       if (_unentered != 0)
         Center(

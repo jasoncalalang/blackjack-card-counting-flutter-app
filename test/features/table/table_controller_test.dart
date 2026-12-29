@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:ace_count/core/app_settings.dart';
 import 'package:ace_count/core/counting.dart';
 import 'package:ace_count/core/drills/drill_model.dart';
@@ -5,6 +7,8 @@ import 'package:ace_count/core/engine/round_events.dart';
 import 'package:ace_count/core/rules.dart';
 import 'package:ace_count/core/strategy/charts.dart';
 import 'package:ace_count/features/table/table_controller.dart';
+import 'package:ace_count/state/app_scope.dart';
+import 'package:ace_count/state/key_value_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'table_support.dart';
@@ -108,6 +112,39 @@ void main() {
       expect(table.canDeal, isTrue);
       expect((table.running, table.cardsRemaining), (count, left));
     });
+
+    test(
+      'chips that could not be read at launch are not overwritten',
+      () async {
+        final kv = MemoryKeyValueStore();
+        final before = await AppServices.load(kv);
+        before.stats.addRound(hands: 1, decisions: 0, correct: 0, net: 400000);
+        await before.stats.retrySave();
+
+        kv.failReads = true;
+        final services = await AppServices.load(kv);
+        final table = TableController(
+          settings: const AppSettings(),
+          options: const TableOptions(),
+          stats: services.stats,
+          random: Random(1),
+          createShoe: stacked('Tc 9d Th 9s Tc 9d Th 9s'),
+        )..instant = true;
+        expect(table.bankroll, startingBankroll);
+        kv.failReads = false;
+        table.deal();
+        table.act(PlayerAction.stand); // wins 10
+        await pumpEventQueue();
+        expect(services.stats.table.rounds, 2);
+        expect(services.stats.table.bankroll, 501000);
+        expect(table.bankroll, 501000);
+        table.nextRound();
+        table.deal();
+        table.act(PlayerAction.stand);
+        expect(services.stats.table.bankroll, 502000);
+        expect(table.bankroll, 502000);
+      },
+    );
 
     test('a bet the chips no longer cover is lowered', () async {
       final (table, _) = await newTable('Tc Td 9h Ts', bankroll: 5000);

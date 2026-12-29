@@ -116,45 +116,51 @@ class _RevealTile extends StatelessWidget {
     // With one side only, the tile starts covered.
     final covered = !open && item.front.isEmpty && cards.isEmpty;
     final oneSided = item.back.isEmpty && cards.isEmpty;
-    return Semantics(
-      liveRegion: open,
-      child: AcePanel(
-        onTap: onTap,
-        child: Row(
-          children: [
-            if (number != null) ...[
-              Text('$number', style: text.headlineSmall),
-              const SizedBox(width: Space.m),
-            ],
-            if (cards.isNotEmpty) ...[
-              CardFan(
-                cards: cards,
-                width: 48,
-                semanticLabel: spokenCards(cards),
-              ),
-              const SizedBox(width: Space.m),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (item.front.isNotEmpty && (open || !oneSided))
-                    Text(item.front, style: text.titleMedium),
-                  if (!open)
-                    Text(
-                      covered || oneSided ? 'Tap to show' : 'Tap to see',
-                      style: text.bodySmall,
-                    )
-                  else if (item.back.isNotEmpty)
-                    Text(item.back, style: text.bodyLarge)
-                  else if (cards.isNotEmpty)
-                    TagPill(count),
-                ],
-              ),
-            ),
+    final panel = AcePanel(
+      onTap: onTap,
+      child: Row(
+        children: [
+          if (number != null) ...[
+            Text('$number', style: text.headlineSmall),
+            const SizedBox(width: Space.m),
           ],
-        ),
+          if (cards.isNotEmpty) ...[
+            CardFan(cards: cards, width: 48, semanticLabel: spokenCards(cards)),
+            const SizedBox(width: Space.m),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (item.front.isNotEmpty && (open || !oneSided))
+                  Text(item.front, style: text.titleMedium),
+                if (!open)
+                  Text(
+                    covered || oneSided ? 'Tap to show' : 'Tap to see',
+                    style: text.bodySmall,
+                  )
+                else if (item.back.isNotEmpty)
+                  Text(item.back, style: text.bodyLarge)
+                else if (cards.isNotEmpty)
+                  TagPill(count),
+              ],
+            ),
+          ),
+        ],
       ),
+    );
+    if (!open) return panel;
+    return LiveLabel(
+      label: [
+        if (number case final number?) '$number',
+        if (cards.isNotEmpty) spokenCards(cards),
+        if (item.front.isNotEmpty) item.front,
+        if (item.back.isNotEmpty)
+          item.back
+        else if (cards.isNotEmpty)
+          signed(count),
+      ].join('. '),
+      child: panel,
     );
   }
 }

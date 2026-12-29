@@ -22,6 +22,7 @@ class StepHost extends InheritedWidget {
     required this.onAnswered,
     this.onBack,
     this.onTakeQuiz,
+    this.onOpenSteps,
     this.note,
     required super.child,
   });
@@ -40,7 +41,7 @@ class StepHost extends InheritedWidget {
 
   /// Called once per step, true when every first try was right.
   final ValueChanged<bool> onAnswered;
-  final VoidCallback? onBack, onTakeQuiz;
+  final VoidCallback? onBack, onTakeQuiz, onOpenSteps;
   final String? note;
 
   static StepHost of(BuildContext context) =>
@@ -57,6 +58,7 @@ class StepFrame extends StatelessWidget {
     super.key,
     required this.title,
     this.exhibit,
+    this.figure,
     this.body = const [],
     this.actions,
     this.feedback,
@@ -69,6 +71,11 @@ class StepFrame extends StatelessWidget {
 
   final String title;
   final Widget? exhibit, actions, feedback;
+
+  /// What the question is about, such as its numbers or a chart. It comes
+  /// after the first paragraph, or beside the text where there is room, so that
+  /// a short screen still shows it.
+  final Widget? figure;
   final List<Widget> body;
   final bool done;
   final String? primaryLabel;
@@ -86,6 +93,19 @@ class StepFrame extends StatelessWidget {
     final onPrimary = this.onPrimary;
     final text = Theme.of(context).textTheme;
     final large = largeText(context);
+    final beside = StepScaffold.splits(context);
+    final exhibit = this.exhibit ?? (beside ? figure : null);
+    final parts = [
+      ...body.take(1),
+      if (figure case final figure? when exhibit != figure) figure,
+      ...body.skip(1),
+    ];
+    // Touches wait whenever the buttons change what they do.
+    Widget guarded(Widget child) => TapGuard(
+      token: (done, primaryLabel, question, feedback?.key),
+      fromStart: true,
+      child: child,
+    );
     final secondary = [
       if (host.onBack case final back?)
         TextButton(onPressed: back, child: const Text('Back')),
@@ -111,7 +131,7 @@ class StepFrame extends StatelessWidget {
           ? null
           : Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.l),
-              child: Center(child: FadeUp(child: exhibit!)),
+              child: Center(child: FadeUp(child: exhibit)),
             ),
       body: Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.l),
@@ -131,10 +151,12 @@ class StepFrame extends StatelessWidget {
               const SizedBox(height: Space.s),
               Text(note, style: text.bodyMedium),
             ],
-            for (final child in body) ...[
-              const SizedBox(height: Space.l),
-              child,
-            ],
+            for (final child in parts)
+              // A quiz question may already be the title.
+              if (!(child is Prose && child.text == title)) ...[
+                const SizedBox(height: Space.l),
+                child,
+              ],
             // Under the question, so it never covers what is needed to answer
             // again.
             if (feedback case final feedback?) ...[
@@ -151,35 +173,49 @@ class StepFrame extends StatelessWidget {
                 ),
               ),
             ],
+            if (host.onOpenSteps case final openSteps?) ...[
+              const SizedBox(height: Space.l),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: openSteps,
+                  child: const Text('Go through the lesson'),
+                ),
+              ),
+            ],
           ],
         ),
       ),
       bottom: Padding(
         padding: const EdgeInsets.only(top: Space.m),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (actions case final actions?) ...[
-              actions,
-              const SizedBox(height: Space.m),
+        child: guarded(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (actions case final actions?) ...[
+                actions,
+                const SizedBox(height: Space.m),
+              ],
+              // Large text leaves no room beside the main button.
+              if (large) ...secondary,
             ],
-            // Large text leaves no room beside the main button.
-            if (large) ...secondary,
-          ],
+          ),
         ),
       ),
       footer: Padding(
         padding: const EdgeInsets.only(bottom: Space.m),
-        child: large
-            ? primary
-            : Row(
-                spacing: Space.s,
-                children: [
-                  ...secondary,
-                  Expanded(child: primary),
-                ],
-              ),
+        child: guarded(
+          large
+              ? primary
+              : Row(
+                  spacing: Space.s,
+                  children: [
+                    ...secondary,
+                    Expanded(child: primary),
+                  ],
+                ),
+        ),
       ),
     );
   }

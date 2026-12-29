@@ -213,7 +213,8 @@ void main() {
     await press(t, 'Submit');
     expect(find.text('\u22121 is right.'), findsOneWidget);
     await press(t, 'Now the true count');
-    await press(t, 'Submit'); // 0 instead of -1
+    await press(t, '?'); // 0 instead of -1
+    await press(t, 'Submit');
     expect(find.text('Close'), findsOneWidget);
     expect(find.textContaining('It is \u22121. You said 0.'), findsOneWidget);
     await press(t, 'Continue');
@@ -275,7 +276,7 @@ void main() {
   testWidgets('out of chips: reset and play on', (t) async {
     final store = MemoryKeyValueStore();
     final before = await AppServices.load(store);
-    before.stats.addRound(hands: 0, decisions: 0, correct: 0, bankroll: 1000);
+    before.stats.addRound(hands: 0, decisions: 0, correct: 0, net: -99000);
     await before.stats.retrySave();
     final services = await pumpScreen(
       t,
@@ -509,8 +510,10 @@ void main() {
     after: (t) async {
       await press(t, 'Deal');
       await press(t, 'Next hand');
+      await press(t, '?');
       await press(t, 'Submit');
       await press(t, 'Now the true count');
+      await press(t, '?');
       await press(t, 'Submit');
       await press(t, 'Continue');
     },

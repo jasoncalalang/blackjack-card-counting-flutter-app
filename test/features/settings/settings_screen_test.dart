@@ -116,7 +116,7 @@ void main() {
       );
       services.progress.setStep('a', 'a.one');
       services.stats
-        ..addRound(hands: 1, decisions: 2, correct: 2, bankroll: 5000)
+        ..addRound(hands: 1, decisions: 2, correct: 2, net: -95000)
         ..addDrill(
           DrillResult(
             id: DrillId.cardFlash,

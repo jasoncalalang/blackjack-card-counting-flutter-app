@@ -269,6 +269,9 @@ class DrillResult {
   } // null if unusable
 }
 
+/// '96%'. Rounded down, so that only a perfect score reads 100%.
+String percent(double share) => '${(share * 100 + 1e-9).floor()}%';
+
 /// Scoring shared by every drill. A self-paced run is scored on accuracy only.
 class DrillSession {
   DrillSession({required this.id, required this.level, required this.variant});

@@ -41,6 +41,7 @@ DrillResult _result(
 );
 
 Future<void> _tap(WidgetTester tester, String text) async {
+  await tester.pump(settleTime); // new buttons ignore taps at first
   await tester.ensureVisible(find.text(text).last);
   await tester.pump();
   await tester.tap(find.text(text).last);
@@ -198,6 +199,7 @@ void main() {
       tester,
       const DrillScreen(args: DrillArgs(DrillId.trueCount, level: 1)),
     );
+    await _tap(tester, '?');
     await _tap(tester, 'Check');
     await _tap(tester, 'Next');
     await tester.binding.handlePopRoute();

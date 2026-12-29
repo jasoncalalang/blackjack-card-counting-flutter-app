@@ -35,10 +35,10 @@ Future<List<CountAnswer>> showCountCheck(
 }
 
 class _Check extends ChangeNotifier {
-  _Check(this.table) : value = table.startingCount;
+  _Check(this.table);
   final TableController table;
   final List<CountAnswer> answers = [];
-  int value;
+  int? value; // null until the learner sets one
   bool askingTrue = false, answered = false;
 
   bool get last => askingTrue || !table.system.usesTrueCount;
@@ -64,8 +64,9 @@ class _Check extends ChangeNotifier {
   }
 
   void submit() {
+    final given = value!;
     answers.add(
-      askingTrue ? table.checkTrue(value) : table.checkRunning(value),
+      askingTrue ? table.checkTrue(given) : table.checkRunning(given),
     );
     answered = true;
     notifyListeners();
@@ -74,7 +75,7 @@ class _Check extends ChangeNotifier {
   void askTrue() {
     askingTrue = true;
     answered = false;
-    value = 0;
+    value = null;
     notifyListeners();
   }
 }
@@ -97,17 +98,17 @@ class _CheckBody extends StatelessWidget {
         if (check.askingTrue)
           Text(
             'Running count ${signed(table.running)}, '
-            'about ${formatDecks(table.decksLeft)} '
-            '${table.decksLeft == 1 ? 'deck' : 'decks'} left.',
+            'about ${decksText(table.decksLeft)} left.',
             semanticsLabel:
                 'Running count ${spokenSigned(table.running)}, '
                 'about ${DeckTray.spokenDecks(table.decksLeft)} left.',
             style: text.bodyMedium,
           ),
-        AnswerRail(
+        AskRail(
           key: ValueKey(check.askingTrue),
           label: check.askingTrue ? 'True count' : 'Running count',
           value: check.value,
+          start: check.askingTrue ? 0 : table.startingCount,
           min: min,
           max: max,
           onChanged: check.answered ? null : check.set,
@@ -165,23 +166,26 @@ class _CheckButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void close() => Navigator.of(context).pop();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.s,
-      children: !check.answered
-          ? [
-              FilledButton(
-                onPressed: check.submit,
-                child: const Text('Submit'),
-              ),
-              TextButton(onPressed: close, child: const Text('Skip')),
-            ]
-          : [
-              FilledButton(
-                onPressed: check.last ? close : check.askTrue,
-                child: Text(check.last ? 'Continue' : 'Now the true count'),
-              ),
-            ],
+    return TapGuard(
+      token: (check.askingTrue, check.answered),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.s,
+        children: !check.answered
+            ? [
+                FilledButton(
+                  onPressed: check.value == null ? null : check.submit,
+                  child: const Text('Submit'),
+                ),
+                TextButton(onPressed: close, child: const Text('Skip')),
+              ]
+            : [
+                FilledButton(
+                  onPressed: check.last ? close : check.askTrue,
+                  child: Text(check.last ? 'Continue' : 'Now the true count'),
+                ),
+              ],
+      ),
     );
   }
 }
@@ -334,20 +338,25 @@ Future<void> showTray(BuildContext context, TableController table) =>
       ),
     );
 
-enum TableMenuChoice { newShoe, soFar, rules }
+enum TableMenuChoice { newShoe, soFar, lastShoe, rules }
 
 Future<TableMenuChoice?> showTableOptions(
   BuildContext context,
   TableController table, {
   required TablePreset preset,
+  required bool fixedSystem,
   required ValueChanged<TableOptions> onChanged,
 }) => showAceSheet<TableMenuChoice>(
   context,
   title: 'Table options',
   builder: (context) => ListenableBuilder(
     listenable: table,
-    builder: (context, _) =>
-        _Options(table: table, preset: preset, onChanged: onChanged),
+    builder: (context, _) => _Options(
+      table: table,
+      preset: preset,
+      fixedSystem: fixedSystem,
+      onChanged: onChanged,
+    ),
   ),
 );
 
@@ -355,10 +364,12 @@ class _Options extends StatelessWidget {
   const _Options({
     required this.table,
     required this.preset,
+    required this.fixedSystem,
     required this.onChanged,
   });
   final TableController table;
   final TablePreset preset;
+  final bool fixedSystem;
   final ValueChanged<TableOptions> onChanged;
 
   @override
@@ -464,6 +475,11 @@ class _Options extends StatelessWidget {
             'The coach uses a multi-deck chart. Small differences apply.',
             style: small,
           ),
+        if (fixedSystem)
+          Text(
+            'The lesson that opened this table teaches ${system.label}.',
+            style: small,
+          ),
         const SizedBox(height: Space.xs),
         Text(
           table.newRulesWaiting
@@ -491,6 +507,11 @@ class _Options extends StatelessWidget {
               onPressed: () => choose(TableMenuChoice.soFar),
               child: const Text('This shoe so far'),
             ),
+            if (table.lastShoe case final last? when last.rounds > 0)
+              OutlinedButton(
+                onPressed: () => choose(TableMenuChoice.lastShoe),
+                child: const Text('Last shoe'),
+              ),
           ],
         ),
         const SizedBox(height: Space.l),

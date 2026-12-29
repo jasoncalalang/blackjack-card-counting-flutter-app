@@ -37,10 +37,10 @@ class LearnScreen extends StatefulWidget {
 class _LearnScreenState extends State<LearnScreen> {
   String? _selected;
 
-  void _open(Lesson lesson, {bool quizOnly = false}) => Navigator.of(context)
-      .pushNamed(
+  void _open(Lesson lesson, {bool quizOnly = false, bool steps = false}) =>
+      Navigator.of(context).pushNamed(
         AppRoutes.lesson,
-        arguments: LessonArgs(lesson.id, quizOnly: quizOnly),
+        arguments: LessonArgs(lesson.id, quizOnly: quizOnly, steps: steps),
       );
 
   @override
@@ -161,7 +161,7 @@ String? _buildsOn(List<Lesson> course, Lesson lesson, ProgressStore progress) {
   };
 }
 
-typedef _Open = void Function(Lesson lesson, {bool quizOnly});
+typedef _Open = void Function(Lesson lesson, {bool quizOnly, bool steps});
 
 class _ContinuePanel extends StatelessWidget {
   const _ContinuePanel({
@@ -439,16 +439,24 @@ class _Overview extends StatelessWidget {
           child: Text(
             progress.completed
                 ? 'Go through it again'
+                : progress.stepId == quizStepId
+                ? 'Take the quiz'
                 : state == null
                 ? 'Start lesson'
                 : 'Carry on',
           ),
         ),
         if (!progress.completed)
-          TextButton(
-            onPressed: () => onOpen(lesson, quizOnly: true),
-            child: const Text('I know this: take the quiz'),
-          ),
+          // At the quiz, the main button already goes there.
+          progress.stepId == quizStepId
+              ? TextButton(
+                  onPressed: () => onOpen(lesson, steps: true),
+                  child: const Text('Go through the lesson'),
+                )
+              : TextButton(
+                  onPressed: () => onOpen(lesson, quizOnly: true),
+                  child: const Text('I know this: take the quiz'),
+                ),
       ],
     );
   }

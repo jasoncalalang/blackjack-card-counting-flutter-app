@@ -14,6 +14,13 @@ enum PlayerAction {
 
 enum ChartTable { hard, soft, pair }
 
+/// How a row is labelled: '16', 'A,7' or '8,8'.
+String rowName(ChartTable table, int row) => switch (table) {
+  ChartTable.hard => row == 18 ? '18+' : '$row',
+  ChartTable.soft => 'A,${row - 11}',
+  ChartTable.pair => row == 11 ? 'A,A' : '$row,$row',
+};
+
 /// Rows in display order: hard 5..18, soft 13..20, pairs 2..11 (11 = aces).
 List<int> chartRows(ChartTable table) => switch (table) {
   ChartTable.hard => [for (var i = 5; i <= 18; i++) i],

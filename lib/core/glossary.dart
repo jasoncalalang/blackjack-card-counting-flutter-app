@@ -58,6 +58,11 @@ const _entries = [
     'The best play for each hand against each dealer card when you know nothing about the count. It depends on the table rules.',
   ),
   GlossaryEntry(
+    'bust',
+    'Bust',
+    'A hand over 21. It loses at once, even if the dealer busts later.',
+  ),
+  GlossaryEntry(
     'cut_card',
     'Cut card',
     'A plain card placed near the back of the shoe. When it comes out, the current round is finished and then the cards are shuffled.',
@@ -78,6 +83,11 @@ const _entries = [
     'A play that differs from basic strategy because the count has changed which play is better.',
   ),
   GlossaryEntry(
+    'double',
+    'Double',
+    'Doubling your bet in return for exactly one more card.',
+  ),
+  GlossaryEntry(
     'fab_4',
     'Fab 4',
     'The four surrender decisions that gain the most from the Hi-Lo true count. They only matter where late surrender is offered.',
@@ -92,6 +102,7 @@ const _entries = [
     'Hard hand',
     'A hand with no ace, or one where every ace has to count as 1. A hard hand of 12 or more can go over 21 with one card.',
   ),
+  GlossaryEntry('hit', 'Hit', 'Taking another card.'),
   GlossaryEntry(
     'hole_card',
     'Hole card',
@@ -166,6 +177,11 @@ const _entries = [
     'spread',
     'Spread',
     'The range between your smallest and largest bet, such as 1 to 8 units. A wider spread earns more from good counts and brings larger swings.',
+  ),
+  GlossaryEntry(
+    'stand',
+    'Stand',
+    'Taking no more cards and keeping your total.',
   ),
   GlossaryEntry(
     'stiff_hand',

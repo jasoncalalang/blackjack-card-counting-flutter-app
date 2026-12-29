@@ -126,6 +126,7 @@ class _CardFlashDrillState extends State<CardFlashDrill>
     return DrillFrame(
       run: run,
       session: session,
+      buttons: waiting,
       onLeave: leave,
       stimulus: LayoutBuilder(
         builder: (context, box) {
@@ -136,9 +137,15 @@ class _CardFlashDrillState extends State<CardFlashDrill>
           );
           return Column(
             children: [
-              Semantics(
-                liveRegion: run.selfPaced,
-                container: true,
+              LiveLabel(
+                label: [
+                  for (final card in _problem.cards) ...[
+                    card.spoken,
+                    if (_answered) signed(run.system.tag(card.rank)),
+                  ],
+                ].join(', '),
+                // The feedback says the values.
+                live: run.selfPaced && !_answered,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   spacing: Space.m,

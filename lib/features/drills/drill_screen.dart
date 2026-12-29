@@ -63,7 +63,8 @@ class _DrillScreenState extends State<DrillScreen> {
   DrillLevel _suggested() {
     final stats = AppScope.of(context).stats;
     for (final result in stats.history(id: _id, limit: 300)) {
-      final level = _levels.elementAtOrNull(result.level - 1);
+      // Level 0 is the learner's own pace or a review, not a level.
+      final level = _levels.where((l) => l.number == result.level).firstOrNull;
       if (level == null || result.variant != _variant(level)) continue;
       if (!_passed(level)) return level;
       break;
