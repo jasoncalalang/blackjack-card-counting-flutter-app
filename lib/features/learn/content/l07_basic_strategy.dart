@@ -51,6 +51,28 @@ const basicStrategyLesson = Lesson(
       'Dealer 2 to 6 is weak and often busts.\n\nDealer 7 to ace is strong, so expect a good total.',
       terms: ['upcard'],
     ),
+    ExplainStep(
+      'basic_strategy.hard_table',
+      'Hard hands at a glance',
+      'With 17 or more, always stand. With 8 or less, always hit: one card cannot bust you.\n\nIn between, look at the dealer\'s card.',
+      exhibit: GridExhibit(
+        ['Your total', 'Best play', 'Otherwise'],
+        [
+          ['8 or less', 'Always hit', ''],
+          ['9', 'Double against 3 to 6', 'Hit'],
+          ['10', 'Double against 2 to 9', 'Hit'],
+          ['11', 'Double against 2 to 10', 'Hit'],
+          ['12', 'Stand against 4 to 6', 'Hit'],
+          ['13 to 16', 'Stand against 2 to 6', 'Hit'],
+          ['17 or more', 'Always stand', ''],
+        ],
+      ),
+      terms: ['hard_hand'],
+    ),
+    DecisionStep('basic_strategy.hard_ends', 'The easy ones', [
+      DecisionCase('Ts 7d', 'Kh'),
+      DecisionCase('5c 3h', '6s'),
+    ], rule: 'Hard 17 or more: always stand. Hard 8 or less: always hit.'),
     DecisionStep('basic_strategy.stiff', 'Hard 15', [
       DecisionCase('Ts 5h', '6d'),
       DecisionCase('Ts 5h', '7c'),
@@ -85,12 +107,12 @@ const basicStrategyLesson = Lesson(
         DecisionCase('6c 4s', 'Th'),
         DecisionCase('5d 4c', '3s'),
       ],
-      rule: '11: double against 2 to 10. 10: double against 2 to 9. 9: double against 3 to 6.',
+      rule: '11: double against 2 to 10. 10: double against 2 to 9. 9: double against 3 to 6. Otherwise hit.',
     ),
     ExplainStep(
       'basic_strategy.soft_table',
       'Soft hands at a glance',
-      'One card cannot bust a soft hand, so you can be bolder. Double while the dealer is weak. The more your hand is worth, the more often you double.',
+      'One card cannot bust a soft hand, so you can be bolder. Double while the dealer is weak, more often as you go from A,2 up to A,7. A,8 and A,9 already win often enough, so stand.',
       exhibit: GridExhibit(
         ['Your hand', 'Double against', 'Otherwise'],
         [
@@ -143,7 +165,7 @@ const basicStrategyLesson = Lesson(
     ChartStep(
       'basic_strategy.find_cell',
       'Read the chart',
-      'Your hand is the row. The dealer\'s card is the column. Find each hand and tap its square.',
+      'Your hand is the row. The dealer\'s card is the column. Find each hand. Tap its square or use the menus, then check.',
       [
         (table: ChartTable.hard, row: 9, up: 2),
         (table: ChartTable.soft, row: 19, up: 6),

@@ -97,7 +97,7 @@ const cancellingLesson = Lesson(
     LaunchStep(
       'cancelling.go_drill',
       'Now with moving pairs',
-      'Twenty cards, two at a time.',
+      'Ten rounds of twenty cards, two at a time. It takes a few minutes.',
       _drill,
     ),
   ],

@@ -96,7 +96,7 @@ const runningCountLesson = Lesson(
     LaunchStep(
       'running_count.go_drill',
       'Try it with moving cards',
-      'Ten cards, one at a time, at a gentle pace.',
+      'Ten rounds of ten cards, one at a time, at a gentle pace. It takes a few minutes.',
       _drill,
     ),
   ],

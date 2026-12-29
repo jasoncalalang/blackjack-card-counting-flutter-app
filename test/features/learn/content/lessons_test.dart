@@ -36,7 +36,7 @@ const _counts = {
   'cancelling.q5': 1,
   'at_the_table.q3': 1,
   'other_systems.ko_count': -18,
-  'other_systems.q4': -1,
+  'other_systems.q4': 2,
 };
 
 const _tags = {
@@ -78,6 +78,7 @@ const _bets = {
 };
 
 const _decisions = {
+  'basic_strategy.hard_ends': [_s, _h],
   'basic_strategy.stiff': [_s, _h],
   'basic_strategy.twelve': [_s, _h],
   'basic_strategy.doubles': [_d, _h, _d],

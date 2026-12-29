@@ -11,7 +11,8 @@ const whyItWorksLesson = Lesson(
     ExplainStep(
       'why_it_works.hook',
       'Cards have a memory',
-      'In roulette each spin starts fresh. In blackjack, cards already dealt are gone until the shuffle.\n\nWhat is left changes, and sometimes it favours you.',
+      'In roulette each spin starts fresh. In blackjack, cards already dealt, such as these, are gone until the shuffle.\n\nWhat is left changes, and sometimes it favours you.',
+      exhibit: CardsExhibit('5h Kc 2d'),
       terms: ['shoe'],
     ),
     ChoiceStep(
@@ -40,19 +41,22 @@ const whyItWorksLesson = Lesson(
     RevealStep(
       'why_it_works.why_you',
       'Why it helps you more',
-      'The dealer gets those high cards too. So why does it help you? Tap each one.',
+      'The aim is to get closer to 21 than the dealer without going over. The dealer gets high cards too, so why do they help you more? Tap each one.',
       [
         RevealItem(
+          cards: 'Ah Kd',
           front: 'Blackjack',
-          back: 'Blackjack pays you 3:2. The dealer\'s blackjack only takes your bet.',
+          back: 'Your blackjack wins one and a half times your bet. The dealer\'s only takes your bet.',
         ),
         RevealItem(
+          cards: '6s 5d',
           front: 'Doubling',
-          back: 'You can double when a ten is likely. The dealer cannot.',
+          back: 'You can double: twice the bet for exactly one more card. Here a ten makes 21. The dealer cannot double.',
         ),
         RevealItem(
-          front: 'Stiff hands',
-          back: 'The dealer must draw on 12 to 16 and busts more often. You may stand.',
+          cards: 'Tc 6h',
+          front: 'Going over 21',
+          back: 'Going over 21 loses, and is called a bust. The dealer must take a card on 16, and a high one busts it. You may stop.',
         ),
       ],
     ),
@@ -60,15 +64,17 @@ const whyItWorksLesson = Lesson(
       'why_it_works.one_number',
       'You keep one number',
       'You do not memorise cards. You keep one number.\n\nLow card seen: add 1. High card seen: subtract 1. A positive number means more high cards than usual are left.',
+      exhibit: CardsExhibit('5c Kh', showTags: true),
       terms: ['running_count'],
     ),
     ChoiceStep(
       'why_it_works.check_direction',
       'Which way?',
-      'Many low cards have just been dealt. The remaining cards are now...',
+      'These low cards have just been dealt. The remaining cards are now...',
       ['Richer in high cards', 'Richer in low cards', 'Unchanged'],
       0,
       'Low cards have left, so high cards make up more of what remains. The count goes up.',
+      cards: '4d 2s 6h 5c 3d',
       wrongNotes: {
         1: 'Think about what is left, not what was dealt. The low cards have gone.',
         2: 'Dealt cards do not come back until the shuffle, so the mix has changed.',
@@ -111,7 +117,7 @@ const whyItWorksLesson = Lesson(
         'Which cards left in the shoe help you most?',
         ['Tens and aces', '5s and 6s', '7s to 9s'],
         0,
-        'Tens and aces make blackjacks, strong doubles and dealer busts.',
+        'Tens and aces make blackjacks, help when you double your bet, and take the dealer over 21 more often.',
       ),
       review: 'why_it_works.why_you',
     ),

@@ -55,7 +55,7 @@ const otherSystemsLesson = Lesson(
       'Omega II card values',
       '5c 2d Kh 9s Ad 4h',
       system: CountingSystem.omegaII,
-      note: 'Two-level systems use 2 as well as 1. In Omega II the 4, 5 and 6 are +2, tens are −2, the 9 is −1 and the ace is 0.',
+      note: 'Two-level systems use 2 as well as 1. In Omega II the 4, 5 and 6 are +2, and the 2, 3 and 7 are +1. The 8 and the ace are 0, the 9 is −1 and tens are −2.',
     ),
     ExplainStep(
       'other_systems.compare',
@@ -87,7 +87,7 @@ const otherSystemsLesson = Lesson(
     QuizItem(
       TagStep(
         'other_systems.q1',
-        'What is it worth in KO?',
+        'A red 7',
         '7d',
         system: CountingSystem.ko,
         note: 'The 7 is +1 in KO. In Hi-Lo it is 0.',
@@ -121,17 +121,17 @@ const otherSystemsLesson = Lesson(
       CountStep(
         'other_systems.q4',
         'Count these in Zen',
-        ['6s Kc Ah'],
+        ['6s 4h 7d Kc Ah'],
         together: true,
         system: CountingSystem.zen,
-        note: 'In Zen the 6 is +2, the king −2 and the ace −1: −1 in all.',
+        note: 'In Zen the 6 and the 4 are +2, the 7 is +1, the king −2 and the ace −1: +2 in all.',
       ),
       review: 'other_systems.compare',
     ),
     QuizItem(
       TagStep(
         'other_systems.q5',
-        'What is it worth in Hi-Opt I?',
+        'A black ace',
         'Ac',
         system: CountingSystem.hiOptI,
         note: 'Hi-Opt I leaves the ace at 0.',
