@@ -22,6 +22,20 @@ abstract class _SavedStore<T> extends ChangeNotifier {
   /// again on the saved data once it can be read.
   List<void Function()>? _unmerged;
 
+  /// The saved data has not been read yet, so [_state] may lack it.
+  bool get unread => _unmerged != null;
+
+  /// Tries once more to read what [load] could not. Does nothing when nothing
+  /// is missing.
+  Future<void> readAgain() async {
+    await _saving;
+    final changes = _unmerged;
+    if (changes == null || _erase) return;
+    // Changes made since then are waiting to be saved with the old data.
+    if (changes.isNotEmpty) return retrySave();
+    await _catchUp();
+  }
+
   /// Saved data could not be read, so the store started again from defaults.
   bool get recovered => _document.recovered;
 
@@ -134,25 +148,30 @@ class SettingsStore extends _SavedStore<AppSettings> {
 class LessonProgress {
   const LessonProgress({
     this.stepId,
+    String? furthest,
     this.quizBest = 0,
     this.attempts = 0,
     this.completedAt,
-  });
+  }) : furthest = furthest ?? stepId;
   final String? stepId; // null: not started; 'quiz' = at the quiz
+  final String? furthest; // the last step reached, also after going back
   final int quizBest, attempts;
   final DateTime? completedAt;
   bool get completed => completedAt != null;
 
   Map<String, Object?> toJson() => {
     'step': stepId,
+    'furthest': furthest,
     'quizBest': quizBest,
     'attempts': attempts,
     'completedAt': completedAt?.toIso8601String(),
   };
   static LessonProgress fromJson(Map<Object?, Object?> json) {
-    final step = json['step'], completed = json['completedAt'];
+    final step = json['step'], furthest = json['furthest'];
+    final completed = json['completedAt'];
     return LessonProgress(
       stepId: step is String ? step : null,
+      furthest: furthest is String ? furthest : null,
       quizBest: _count(json['quizBest']),
       attempts: _count(json['attempts']),
       completedAt: completed is String ? DateTime.tryParse(completed) : null,
@@ -183,12 +202,29 @@ class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
 
   LessonProgress of(String lessonId) =>
       _state[lessonId] ?? const LessonProgress();
-  void setStep(String lessonId, String stepId) {
-    if (of(lessonId).stepId == stepId) return;
+
+  /// Saves the place in a lesson. [order] lists the ids of its places from
+  /// first to last, so that going back does not lose how far the learner was.
+  ///
+  /// [opening] is for the save a lesson makes by itself when it opens. It gives
+  /// way to a saved place that could only be read later.
+  void setStep(
+    String lessonId,
+    String stepId, {
+    List<String> order = const [],
+    bool opening = false,
+  }) {
+    final known = of(lessonId).stepId;
+    if (known == stepId) return;
     _apply(() {
       final p = of(lessonId);
+      if (opening && p.stepId != known) return;
+      final before = p.furthest;
+      final ahead =
+          before != null && order.indexOf(before) > order.indexOf(stepId);
       _state[lessonId] = LessonProgress(
         stepId: stepId,
+        furthest: ahead ? before : stepId,
         quizBest: p.quizBest,
         attempts: p.attempts,
         completedAt: p.completedAt,
@@ -206,6 +242,7 @@ class ProgressStore extends _SavedStore<Map<String, LessonProgress>> {
       final p = of(lessonId);
       _state[lessonId] = LessonProgress(
         stepId: p.stepId,
+        furthest: p.furthest,
         quizBest: correct > p.quizBest ? correct : p.quizBest,
         attempts: p.attempts + 1,
         completedAt: p.completedAt ?? (passed ? at : null),

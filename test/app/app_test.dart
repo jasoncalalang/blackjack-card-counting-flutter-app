@@ -144,4 +144,29 @@ void main() {
       });
     }
   });
+
+  testWidgets('a settings change does not animate the theme', (tester) async {
+    final services = await start(tester, MemoryKeyValueStore());
+    services.settings.update((s) => s.copyWith(haptics: !s.haptics));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('coming back to the app reads what was missing', (tester) async {
+    final store = MemoryKeyValueStore()..failReads = true;
+    final services = await start(tester, store);
+    expect(services.unread, isTrue);
+    store.failReads = false;
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pumpAndSettle();
+    expect(services.unread, isFalse);
+  });
 }

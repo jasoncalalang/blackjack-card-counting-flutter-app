@@ -484,4 +484,46 @@ void main() {
       expect(s.table.toJson(), const TableStats().toJson());
     }
   });
+
+  group('a read that failed at launch', () {
+    Future<(MemoryKeyValueStore, ProgressStore)> missed() async {
+      final kv = MemoryKeyValueStore();
+      final before = ProgressStore(kv, now: DateTime.now);
+      await before.load();
+      before.setStep('one', 'c');
+      await before.retrySave();
+      kv.failReads = true;
+      final store = ProgressStore(kv, now: DateTime.now);
+      await store.load();
+      expect(store.unread, isTrue);
+      return (kv, store);
+    }
+
+    test('is made up for by reading again', () async {
+      final (kv, store) = await missed();
+      await store.readAgain();
+      expect(store.unread, isTrue);
+      expect(store.saveFailed.value, isFalse, reason: 'nothing to save');
+      kv.failReads = false;
+      await store.readAgain();
+      expect(store.unread, isFalse);
+      expect(store.of('one').stepId, 'c');
+    });
+
+    test('does not lose a place to a lesson that was only opened', () async {
+      final (kv, store) = await missed();
+      kv.failReads = false;
+      store.setStep('one', 'a', order: ['a', 'b', 'c'], opening: true);
+      await pumpEventQueue();
+      expect(store.of('one').stepId, 'c');
+      store.setStep('one', 'b', order: ['a', 'b', 'c']);
+      expect(store.of('one').stepId, 'b');
+      expect(store.of('one').furthest, 'c');
+    });
+  });
+
+  test('progress saved before the furthest step was kept still opens', () {
+    final p = LessonProgress.fromJson({'step': 'b'});
+    expect((p.stepId, p.furthest), ('b', 'b'));
+  });
 }

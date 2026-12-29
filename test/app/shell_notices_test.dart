@@ -95,4 +95,23 @@ void main() {
       expect(find.text('Retry').hitTestable(), findsOneWidget);
     },
   );
+
+  testWidgets('data that could not be read comes back', (tester) async {
+    final store = MemoryKeyValueStore();
+    final before = await AppServices.load(store);
+    before.progress.setStep('one', 'a');
+    await before.progress.retrySave();
+    store.failReads = true;
+    final services = await pumpScreen(tester, _page, store: store);
+    expect(find.text(ShellNotices.notRead), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text(ShellNotices.stillNotRead), findsOneWidget);
+
+    store.failReads = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NoticeBar), findsNothing);
+    expect(services.progress.of('one').stepId, 'a');
+  });
 }

@@ -42,6 +42,16 @@ class AppServices {
   bool get recovered =>
       settings.recovered || progress.recovered || stats.recovered; // any store
 
+  /// Saved data could not be read at launch and is still missing.
+  bool get unread => settings.unread || progress.unread || stats.unread;
+
+  /// Tries again to read what is missing.
+  Future<void> readAgain() => Future.wait([
+    settings.readAgain(),
+    progress.readAgain(),
+    stats.readAgain(),
+  ]);
+
   /// Deletes progress and statistics and restores the default settings.
   /// Onboarding is not shown again.
   Future<void> resetAll() async {
