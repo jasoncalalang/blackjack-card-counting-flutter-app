@@ -210,6 +210,22 @@ String cellKey(HandKey key, int up, Set<PlayerAction> legal) {
 
 final _cellKeyPattern = RegExp(r'^([hsp])(\d{1,2})v(\d{1,2})$');
 
+typedef ChartCell = ({ChartTable table, int row, int up});
+
+/// The chart cell a [cellKey] names, or null when the chart has no such cell.
+ChartCell? parseCell(String? key) {
+  final match = _cellKeyPattern.firstMatch(key ?? '');
+  if (match == null) return null;
+  final table = switch (match[1]) {
+    'h' => ChartTable.hard,
+    's' => ChartTable.soft,
+    _ => ChartTable.pair,
+  };
+  final row = int.parse(match[2]!), up = int.parse(match[3]!);
+  if (!chartRows(table).contains(row) || up < 2 || up > 11) return null;
+  return (table: table, row: row, up: up);
+}
+
 /// '16 against 10', 'Soft 18 against ace', 'Pair of 8s against 10'. Unknown
 /// text is returned unchanged.
 String describeCellKey(String key) {

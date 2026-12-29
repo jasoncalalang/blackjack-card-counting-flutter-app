@@ -8,22 +8,6 @@ import 'package:ace_count/core/strategy/deviations.dart';
 import 'package:ace_count/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef ChartCell = ({ChartTable table, int row, int up});
-
-/// The chart cell a `cellKey` names, or null when the chart has no such cell.
-ChartCell? parseCell(String? key) {
-  final m = RegExp(r'^([hsp])(\d{1,2})v(\d{1,2})$').firstMatch(key ?? '');
-  if (m == null) return null;
-  final table = switch (m[1]) {
-    'h' => ChartTable.hard,
-    's' => ChartTable.soft,
-    _ => ChartTable.pair,
-  };
-  final row = int.parse(m[2]!), up = int.parse(m[3]!);
-  if (!chartRows(table).contains(row) || up < 2 || up > 11) return null;
-  return (table: table, row: row, up: up);
-}
-
 /// 'Hard 16', 'Soft 18' or 'Pair of 8s'.
 String handName(ChartTable table, int row) =>
     describeCell(table, row, 2).split(' against ').first;

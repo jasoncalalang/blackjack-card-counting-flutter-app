@@ -205,7 +205,8 @@ class _DecisionViewState extends State<DecisionView>
     message: _autoAdvance
         ? '${_answer(_problem)}.'
         : _explain(_problem, _rules),
-    child: outcome.ok || _problem.insurance
+    // Some hands to review, such as soft 12, have no square on the chart.
+    child: outcome.ok || _problem.insurance || parseCell(_problem.cell) == null
         ? null
         : Align(
             alignment: AlignmentDirectional.centerStart,

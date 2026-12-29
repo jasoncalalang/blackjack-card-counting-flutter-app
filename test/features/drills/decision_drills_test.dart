@@ -294,13 +294,18 @@ void main() {
     testWidgets('a pair without the chips to split says so', (tester) async {
       await _pump(
         tester,
-        _run(DrillId.basicStrategy, 1, focus: ['s12v6']),
+        _run(DrillId.basicStrategy, 1, items: 2, focus: ['s12v6']),
         _Ending(),
       );
       expect(find.text('Pair of aces'), findsOneWidget);
       expect(find.textContaining('no chips left to double'), findsOneWidget);
       await _tap(tester, 'Hit');
       expect(find.textContaining('Hit. '), findsOneWidget);
+      await _tap(tester, 'Next');
+      await _tap(tester, 'Stand');
+      expect(find.textContaining('Hit. '), findsOneWidget);
+      // The chart has no soft 12, and its pair row says split.
+      expect(find.text('See the chart'), findsNothing);
     });
 
     testWidgets('with a screen reader nothing is timed', (tester) async {
