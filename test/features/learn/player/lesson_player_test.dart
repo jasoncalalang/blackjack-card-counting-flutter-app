@@ -35,6 +35,7 @@ void main() {
     String? at,
     Size size = const Size(390, 844),
     double textScale = 1,
+    bool reduceMotion = true,
   }) async {
     final shown = lesson ?? fakeLesson();
     final memory = store ?? MemoryKeyValueStore();
@@ -50,6 +51,7 @@ void main() {
       settings: settings,
       size: size,
       textScale: textScale,
+      reduceMotion: reduceMotion,
     );
     await tester.pump();
     return (services, LessonDriver(tester));
@@ -162,6 +164,45 @@ void main() {
       expect(driver.primaryLabel, 'Continue');
       await driver.next();
       expect(find.text('Now drill it'), findsOneWidget);
+    });
+
+    testWidgets('a wrong value shakes the card, a right one moves it on', (
+      tester,
+    ) async {
+      final (_, driver) = await open(
+        tester,
+        at: 'one.tags',
+        reduceMotion: false,
+      );
+      await tester.pumpAndSettle();
+      final card = find.descendant(
+        of: find.byType(CardSwap),
+        matching: find.byType(PlayingCardView),
+      );
+      final middle = tester.getCenter(card).dx;
+      Finder tag(String text) => find.descendant(
+        of: find.byType(SignedChoiceBar),
+        matching: find.text(text),
+      );
+      await driver.tap(tag('0'));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.getCenter(card).dx, isNot(closeTo(middle, 1)));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(card).dx, middle);
+
+      await driver.tap(tag('+1'));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(card, findsNWidgets(2)); // one on its way out, one coming in
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(card).dx, middle);
+
+      await driver.tap(tag('\u22121'));
+      await tester.pumpAndSettle();
+      await driver.tap(tag('0')); // the last card has no next one
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(tester.getCenter(card).dx, middle);
+      }
     });
 
     testWidgets('the second try can be right', (tester) async {

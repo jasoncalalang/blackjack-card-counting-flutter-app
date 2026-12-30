@@ -36,6 +36,184 @@ void main() {
     handle.dispose();
   });
 
+  group('choosing a value', () {
+    final plus = find.widgetWithText(FilledButton, '+1');
+
+    // How wide the number is drawn, 1 at rest. Includes the dip of the button.
+    double size(WidgetTester tester) => tester
+        .renderObject<RenderBox>(find.text('+1'))
+        .getTransformTo(tester.renderObject(find.byType(SignedChoiceBar)))
+        .entry(0, 0);
+
+    Future<void> pump(
+      WidgetTester tester,
+      ValueChanged<int>? onChosen, {
+      bool reduceMotion = false,
+      AppSettings? settings,
+    }) => pumpScreen(
+      tester,
+      _page(SignedChoiceBar(values: const [-1, 0, 1], onChosen: onChosen)),
+      reduceMotion: reduceMotion,
+      settings: settings,
+    );
+
+    testWidgets('the button dips under the finger and comes back', (
+      tester,
+    ) async {
+      final got = <int>[];
+      await pump(tester, got.add);
+      final box = tester.getRect(find.byType(SignedChoiceBar));
+      final finger = await tester.startGesture(tester.getCenter(plus));
+      await tester.pump(const Duration(milliseconds: 150)); // it is a press
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(size(tester), closeTo(0.95, 0.001));
+      expect(tester.getRect(find.byType(SignedChoiceBar)), box);
+      await finger.moveBy(const Offset(0, 200)); // not a tap after all
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(size(tester), 1);
+      expect(got, isEmpty);
+    });
+
+    testWidgets('the answer is given at once and the number bounces', (
+      tester,
+    ) async {
+      final got = <int>[];
+      await pump(tester, got.add);
+      await tester.tap(plus);
+      expect(got, [1]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(size(tester), greaterThan(1.15));
+      // A second tap in the middle of it counts and starts it again.
+      await tester.tap(plus);
+      expect(got, [1, 1]);
+      await tester.pumpAndSettle();
+      expect(size(tester), 1);
+    });
+
+    testWidgets('a quick second tap at the very edge counts', (tester) async {
+      final got = <int>[];
+      await pump(tester, got.add);
+      final edge = tester.getRect(plus).centerLeft + const Offset(0.5, 0);
+      final finger = await tester.startGesture(edge);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 150));
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(size(tester), lessThan(1)); // still smaller than its place
+      await tester.tapAt(edge);
+      expect(got, [1, 1]);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a ring spreads from the button and is gone after', (
+      tester,
+    ) async {
+      final got = <int>[];
+      await pump(tester, got.add);
+      final ring = find
+          .ancestor(
+            of: plus,
+            matching: find.byWidgetPredicate(
+              (w) => w is CustomPaint && w.foregroundPainter != null,
+            ),
+          )
+          .first;
+      final drawn = paints
+        ..something(
+          (method, args) =>
+              method == #drawRRect && (args[1] as Paint).strokeWidth == 3,
+        );
+      expect(ring, isNot(drawn));
+      await tester.tap(plus);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(ring, drawn);
+      await tester.pumpAndSettle();
+      expect(ring, isNot(drawn));
+    });
+
+    testWidgets('it finishes when the answer switches the buttons off', (
+      tester,
+    ) async {
+      var open = true;
+      await pumpScreen(
+        tester,
+        _page(
+          StatefulBuilder(
+            builder: (context, update) => SignedChoiceBar(
+              values: const [-1, 0, 1],
+              onChosen: open ? (_) => update(() => open = false) : null,
+            ),
+          ),
+        ),
+        reduceMotion: false,
+      );
+      await tester.tap(plus);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(tester.widget<FilledButton>(plus).enabled, isFalse);
+      expect(size(tester), greaterThan(1.15));
+      await tester.pumpAndSettle();
+      expect(size(tester), 1);
+    });
+
+    testWidgets('buttons switched off under the finger come back', (
+      tester,
+    ) async {
+      late StateSetter update;
+      var open = true;
+      await pumpScreen(
+        tester,
+        _page(
+          StatefulBuilder(
+            builder: (context, set) {
+              update = set;
+              return SignedChoiceBar(
+                values: const [-1, 0, 1],
+                onChosen: open ? (_) => fail('too late') : null,
+              );
+            },
+          ),
+        ),
+        reduceMotion: false,
+      );
+      final finger = await tester.startGesture(tester.getCenter(plus));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(size(tester), lessThan(1));
+      update(() => open = false); // out of time
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(size(tester), 1);
+      await finger.up();
+    });
+
+    for (final (name, system, settings) in [
+      ('the phone', true, null),
+      ('the settings', false, const AppSettings(reduceMotion: true)),
+    ]) {
+      testWidgets('nothing moves when $name asks for less motion', (
+        tester,
+      ) async {
+        final got = <int>[];
+        await pump(tester, got.add, reduceMotion: system, settings: settings);
+        final finger = await tester.startGesture(tester.getCenter(plus));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(size(tester), 1);
+        }
+        await finger.up();
+        expect(got, [1]);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(size(tester), 1);
+        }
+      });
+    }
+  });
+
   testWidgets('five choices: one row, or 3 + 2 when narrow', (tester) async {
     Future<int> rows(Map<int, String> captions, double scale) async {
       await pumpScreen(

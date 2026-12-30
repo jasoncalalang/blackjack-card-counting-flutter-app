@@ -426,6 +426,9 @@ abstract final class Motion {
       flip = Duration(milliseconds: 200),
       feedback = Duration(milliseconds: 160),
       step = Duration(milliseconds: 200),
+      press = Duration(milliseconds: 80),
+      choose = Duration(milliseconds: 280),
+      shake = Duration(milliseconds: 320),
       advance = Duration(milliseconds: 500);
 }
 

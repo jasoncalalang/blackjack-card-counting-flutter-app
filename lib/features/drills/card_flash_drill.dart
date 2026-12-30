@@ -24,6 +24,7 @@ class _CardFlashDrillState extends State<CardFlashDrill>
   late FlashProblem _problem;
   bool _answered = false;
   int? _given; // null after answering: out of time
+  int _dealt = 0;
 
   @override
   DrillRun get run => widget.run;
@@ -45,6 +46,7 @@ class _CardFlashDrillState extends State<CardFlashDrill>
 
   void _deal() {
     _problem = _generator.flash(run.level);
+    _dealt++;
     _answered = false;
     _given = null;
     questionClock.restart();
@@ -146,17 +148,25 @@ class _CardFlashDrillState extends State<CardFlashDrill>
                 ].join(', '),
                 // The feedback says the values.
                 live: run.selfPaced && !_answered,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: Space.m,
-                  children: [
-                    for (final card in _problem.cards)
-                      PlayingCardView(
-                        card: card,
-                        width: width,
-                        tag: _answered ? run.system.tag(card.rank) : null,
-                      ),
-                  ],
+                child: CardSwap(
+                  question: _dealt,
+                  wrong: mistakes.length,
+                  leaving: _right && !run.selfPaced && !halted,
+                  // Two cards leave less room beside them.
+                  travel: _problem.cards.length == 1 ? 72 : 44,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: Space.m,
+                    children: [
+                      for (final card in _problem.cards)
+                        PlayingCardView(
+                          card: card,
+                          width: width,
+                          tag: _answered ? run.system.tag(card.rank) : null,
+                          popTag: true,
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: Space.l),

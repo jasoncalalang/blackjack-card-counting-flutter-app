@@ -121,6 +121,7 @@ class TagView extends StatefulWidget {
 class _TagViewState extends State<TagView> with TwoTries {
   late final List<PlayingCard> _cards = PlayingCard.parseAll(widget.step.cards);
   int _at = 0;
+  int _wrong = 0; // answers in this step
 
   int _tag(int i) => widget.step.system.tag(_cards[i].rank);
   bool get _last => _at == _cards.length - 1;
@@ -130,6 +131,7 @@ class _TagViewState extends State<TagView> with TwoTries {
     final tag = _tag(_at);
     final fact = 'The ${card.spoken} is ${signed(tag)}.';
     final note = widget.step.note;
+    if (given != tag) _wrong++;
     grade(
       given == tag,
       right: _last && note.isNotEmpty ? note : fact,
@@ -167,10 +169,15 @@ class _TagViewState extends State<TagView> with TwoTries {
             '${settled ? ', ${signed(_tag(_at))}' : ''}',
         // The feedback says the value.
         live: !settled,
-        child: PlayingCardView(
-          card: _cards[_at],
-          width: 120,
-          tag: settled ? _tag(_at) : null,
+        child: CardSwap(
+          question: _at,
+          wrong: _wrong,
+          child: PlayingCardView(
+            card: _cards[_at],
+            width: 120,
+            tag: settled ? _tag(_at) : null,
+            popTag: true,
+          ),
         ),
       ),
       body: [

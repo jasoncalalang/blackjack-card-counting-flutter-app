@@ -17,6 +17,7 @@ class PlayingCardView extends StatelessWidget {
     required this.width,
     this.faceDown = false,
     this.tag,
+    this.popTag = false,
     this.selected = false,
     this.onTap,
   });
@@ -24,6 +25,7 @@ class PlayingCardView extends StatelessWidget {
   final double width;
   final bool faceDown, selected;
   final int? tag; // pill over the bottom edge
+  final bool popTag; // for a value that answers a question
   final VoidCallback? onTap;
 
   /// Height over width. Below [compactBelow] the face has no pips.
@@ -48,7 +50,10 @@ class PlayingCardView extends StatelessWidget {
             right: 0,
             bottom: -_tagOverhang,
             child: Center(
-              child: FittedBox(fit: BoxFit.scaleDown, child: TagPill(tag)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: popTag ? _PopIn(child: TagPill(tag)) : TagPill(tag),
+              ),
             ),
           ),
       ],
@@ -110,6 +115,26 @@ class PlayingCardView extends StatelessWidget {
         ),
     ],
   );
+}
+
+/// Grows into place once, when it first appears. Readable from the start.
+class _PopIn extends StatelessWidget {
+  const _PopIn({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = motionOf(context, Motion.bead);
+    if (duration == Duration.zero) return child;
+    return TweenAnimationBuilder(
+      tween: Tween(begin: 0.6, end: 1.0),
+      duration: duration,
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: child,
+    );
+  }
 }
 
 class _TappableCard extends StatefulWidget {
@@ -535,6 +560,142 @@ class _DealInState extends State<DealIn> with SingleTickerProviderStateMixin {
       return Transform.translate(
         offset: Offset(24 * (1 - t), 0),
         child: Opacity(opacity: t, alwaysIncludeSemantics: true, child: child),
+      );
+    },
+  );
+}
+
+/// The card a question is about. The next one slides in from the right while the
+/// last one slides off to the left, and a wrong answer shakes it. Nothing waits
+/// for this: a new card is never faded, so it can be read from its first frame.
+class CardSwap extends StatefulWidget {
+  const CardSwap({
+    super.key,
+    required this.question,
+    required this.wrong,
+    this.leaving = false,
+    this.travel = 72,
+    required this.child,
+  });
+
+  /// Another number for every question, also when the same card comes again.
+  final int question;
+
+  /// Wrong answers so far. The card shakes when this grows.
+  final int wrong;
+
+  /// The next question follows after [Motion.advance] of this. The card is off
+  /// by then. It waits where it is while this is false again.
+  final bool leaving;
+  final double travel; // to either side
+  final Widget child;
+
+  @override
+  State<CardSwap> createState() => _CardSwapState();
+}
+
+class _CardSwapState extends State<CardSwap> with TickerProviderStateMixin {
+  static const _swing = 8.0;
+
+  late final _in = AnimationController(
+    vsync: this,
+    duration: Motion.step,
+    value: 1,
+  );
+  // Covers the whole pause, and moves only in the last part of it, so the
+  // value on the card can be read first.
+  late final _out = AnimationController(vsync: this, duration: Motion.advance);
+  static const _outCurve = Interval(0.6, 1, curve: Curves.easeIn);
+  late final _shake = AnimationController(
+    vsync: this,
+    duration: Motion.shake,
+    value: 1,
+  );
+  (int, Widget)? _last; // the card before, while it slides off
+
+  bool get _still => motionOf(context, Motion.step) == Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _in.addStatusListener((status) {
+      if (status.isCompleted && _last != null) setState(() => _last = null);
+    });
+  }
+
+  @override
+  void didUpdateWidget(CardSwap old) {
+    super.didUpdateWidget(old);
+    if (_still) {
+      _last = null;
+      _in.value = _shake.value = 1;
+      _out.value = 0;
+      return;
+    }
+    if (old.question != widget.question) {
+      _last = old.leaving ? null : (old.question, old.child);
+      _out.value = 0;
+      _shake.value = 1;
+      _in.forward(from: 0);
+    } else if (widget.wrong > old.wrong) {
+      _shake.forward(from: 0);
+    }
+    if (widget.leaving != old.leaving) {
+      widget.leaving ? _out.forward() : _out.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    _out.dispose();
+    _shake.dispose();
+    super.dispose();
+  }
+
+  // Off to the left, fading: 0 in place, 1 gone.
+  Widget _gone(double t, Widget child, {double fade = 1}) =>
+      Transform.translate(
+        offset: Offset(-widget.travel * t, 0),
+        child: Opacity(
+          opacity: math.max(0, 1 - t * fade),
+          alwaysIncludeSemantics: true,
+          child: child,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([_in, _out, _shake]),
+    builder: (context, _) {
+      final still = _still;
+      final into = still ? 1.0 : Curves.easeOutCubic.transform(_in.value);
+      final out = still ? 0.0 : _outCurve.transform(_out.value);
+      final s = still ? 1.0 : _shake.value;
+      final swing = _swing * math.sin(s * 6 * math.pi) * (1 - s);
+      return Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          if (_last case (final question, final card) when !still)
+            Positioned.fill(
+              key: ValueKey(question),
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  // Quickly, because the next card is already on top of it.
+                  child: _gone(into, Center(child: card), fade: 2),
+                ),
+              ),
+            ),
+          Transform.translate(
+            key: ValueKey(widget.question),
+            offset: Offset(
+              widget.travel * (1 - into) + (s == 1 ? 0 : swing),
+              0,
+            ),
+            child: _gone(out, widget.child),
+          ),
+        ],
       );
     },
   );

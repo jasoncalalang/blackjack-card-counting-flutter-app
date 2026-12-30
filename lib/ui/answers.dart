@@ -60,14 +60,112 @@ class SignedChoiceBar extends StatelessWidget {
     );
   }
 
-  Widget _button(BuildContext context, int v) {
-    final (fill, ink) = AceColors.of(context).forValue(v);
+  // Keyed by value, so another value in the same place does not take over a
+  // running animation.
+  Widget _button(BuildContext context, int v) => _ValueButton(
+    key: ValueKey(v),
+    value: v,
+    caption: captions[v],
+    minHeight: minHeight,
+    onChosen: onChosen,
+  );
+}
+
+/// Dips while it is pressed. When chosen, its number bounces and a ring spreads
+/// from its edge. Nothing waits for this: it only shows that the tap counted,
+/// and it starts again if the next tap comes sooner.
+class _ValueButton extends StatefulWidget {
+  const _ValueButton({
+    super.key,
+    required this.value,
+    required this.caption,
+    required this.minHeight,
+    required this.onChosen,
+  });
+  final int value;
+  final String? caption;
+  final double minHeight;
+  final ValueChanged<int>? onChosen;
+  @override
+  State<_ValueButton> createState() => _ValueButtonState();
+}
+
+class _ValueButtonState extends State<_ValueButton>
+    with TickerProviderStateMixin {
+  late final _press = AnimationController(
+    vsync: this,
+    duration: Motion.press,
+    reverseDuration: Motion.feedback,
+  );
+  late final _choose = AnimationController(
+    vsync: this,
+    duration: Motion.choose,
+    value: 1,
+  );
+  late final _dip = Tween(
+    begin: 1.0,
+    end: 0.95,
+  ).animate(CurvedAnimation(parent: _press, curve: Curves.easeOut));
+  late final _bounce = TweenSequence([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.0,
+        end: 1.3,
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 35,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.3,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 65,
+    ),
+  ]).animate(_choose);
+  final _states = WidgetStatesController();
+  bool _pressed = false;
+
+  bool get _still => motionOf(context, Motion.choose) == Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _states.addListener(_onStates);
+  }
+
+  void _onStates() {
+    final pressed = _states.value.contains(WidgetState.pressed);
+    if (pressed == _pressed) return;
+    _pressed = pressed;
+    if (!pressed) {
+      _press.reverse();
+    } else if (!_still) {
+      _press.forward();
+    }
+  }
+
+  void _chosen() {
+    if (!_still) _choose.forward(from: 0);
+    widget.onChosen!(widget.value);
+  }
+
+  @override
+  void dispose() {
+    _states.dispose();
+    _press.dispose();
+    _choose.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, ink) = AceColors.of(context).forValue(widget.value);
     final text = Theme.of(context).textTheme;
-    final onChosen = this.onChosen;
-    return FilledButton(
+    final button = FilledButton(
+      statesController: _states,
       style:
           FilledButton.styleFrom(
-            minimumSize: Size(48, minHeight),
+            minimumSize: Size(48, widget.minHeight),
             padding: const EdgeInsets.all(Space.xs),
             backgroundColor: fill,
             foregroundColor: ink,
@@ -83,27 +181,72 @@ class SignedChoiceBar extends StatelessWidget {
               ),
             ),
           ),
-      onPressed: onChosen == null ? null : () => onChosen(v),
+      onPressed: widget.onChosen == null ? null : _chosen,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              signed(v),
-              semanticsLabel: spokenSigned(v),
-              maxLines: 1,
-              style: text.titleLarge!.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
+          ScaleTransition(
+            scale: _bounce,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                signed(widget.value),
+                semanticsLabel: spokenSigned(widget.value),
+                maxLines: 1,
+                style: text.titleLarge!.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),
-          if (captions[v] case final caption?)
+          if (widget.caption case final caption?)
             Text(caption, textAlign: TextAlign.center, style: text.bodySmall),
         ],
       ),
     );
+    return AnimatedBuilder(
+      animation: _dip,
+      child: CustomPaint(
+        foregroundPainter: _RingPainter(_choose, ink),
+        child: button,
+      ),
+      // Touches use the full size, so a quick second tap at the edge counts.
+      builder: (context, child) => Transform.scale(
+        scale: _dip.value,
+        transformHitTests: false,
+        child: child,
+      ),
+    );
   }
+}
+
+/// A ring that leaves the edge of the button and fades within the gap to the
+/// next one.
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.progress, this.colour) : super(repaint: progress);
+  final Animation<double> progress;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = progress.value;
+    if (t == 1) return;
+    final out = Space.s * Curves.easeOut.transform(t);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).inflate(out),
+        Radius.circular(12 + out),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = colour.withValues(alpha: colour.a * (1 - t)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.progress != progress || old.colour != colour;
 }
 
 /// Hit and Stand filled, the rest outlined. Positions never move.
